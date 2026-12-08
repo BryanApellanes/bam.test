@@ -109,6 +109,16 @@ namespace Bam.Test
         private static void LogSummary(ILogger logger, TestRunnerSummary summary)
         {
             logger.Info("Test Summary: {0} passed, {1} failed, {2} skipped", summary.PassedTests.Count, summary.FailedTests.Count, summary.SkippedTests.Count);
+            // One line per failure, written straight to the console so it starts its line and appears in order: the
+            // logger prefixes and writes asynchronously, and a throwing [UnitTest] is named nowhere else (bam.test#16).
+            foreach (FailedTest failed in summary.FailedTests)
+            {
+                string line = failed.SummaryLine();
+                global::System.Console.Out.WriteLine(line);
+                logger.Info("{0}", line);
+            }
+
+            global::System.Console.Out.Flush();
         }
     }
 
