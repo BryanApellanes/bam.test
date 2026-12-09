@@ -23,9 +23,14 @@ public class TestExitCodeShould : UnitTestMenuContainer
         {
             because.ItsTrue("the child finished in time", outcome.Finished);
             because.ItsTrue("the child reported the failure", outcome.Output.Contains("0 passed, 1 failed"));
-            because.ItsTrue("the child named the throwing test at the start of a line (bam.test#16)",
-                outcome.Output.Split('\n').Any(line => line.TrimEnd('\r') == FailedTest.SummaryPrefix + typeof(ExitCodeFixture).FullName + "." + nameof(ExitCodeFixture.FailOnlyWhenAsked)
-                    + ": " + typeof(InvalidOperationException).FullName + ": " + ExitCodeFixture.FailureMessage));
+            string expected = FailedTest.SummaryPrefix + typeof(ExitCodeFixture).FullName + "." + nameof(ExitCodeFixture.FailOnlyWhenAsked)
+                + ": " + typeof(InvalidOperationException).FullName + ": " + ExitCodeFixture.FailureMessage;
+            List<string> lines = outcome.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+            int named = lines.IndexOf(expected);
+            int counts = lines.FindIndex(line => line.Contains("Test Summary: 0 passed, 1 failed", StringComparison.Ordinal));
+            because.ItsTrue("the child named the throwing test at the start of a line (bam.test#16)", named >= 0);
+            because.ItsTrue("exactly once, not once per output channel (bam.test#17 review)", lines.Count(line => line.Contains(FailedTest.SummaryPrefix, StringComparison.Ordinal)) == 1);
+            because.ItsTrue($"after the counts (counts at line {counts}, name at line {named})", counts >= 0 && named > counts);
             because.ItsTrue($"the child exited {TestSwitchExecutor.FailedTestsExitCode} (was {outcome.ExitCode})", outcome.ExitCode == TestSwitchExecutor.FailedTestsExitCode);
         })
         .SoBeHappy()
@@ -62,15 +67,21 @@ public class TestExitCodeShould : UnitTestMenuContainer
                     Test = new Bam.Console.ConsoleMethod { Method = typeof(ExitCodeFixture).GetMethod(nameof(ExitCodeFixture.FailOnlyWhenAsked))! },
                     Exception = new InvalidOperationException("first line\r\nsecond line"),
                 };
-                FailedTest unnamed = new FailedTest { Exception = new ArgumentException("bad") };
-                return new SummaryLineOutcome(named.SummaryLine(), unnamed.SummaryLine());
+                FailedTest unnamed = new FailedTest { Exception = new InvalidOperationException("bad") };
+                FailedTest leadingNewline = new FailedTest { Exception = new InvalidOperationException("\r\n  Expected 3 but was 4\nmore") };
+                FailedTest longMessage = new FailedTest { Exception = new InvalidOperationException(new string('x', FailedTest.MaxMessageLength + 50)) };
+                return new SummaryLineOutcome(named.SummaryLine(), unnamed.SummaryLine(), leadingNewline.SummaryLine(), longMessage.SummaryLine());
             })
         .TheTest
         .ShouldPass<SummaryLineOutcome>((because, outcome) =>
         {
             because.ItsTrue($"the line names the type, method, exception and the message's first line ({outcome.Named})",
                 outcome.Named == "Failed: " + typeof(ExitCodeFixture).FullName + ".FailOnlyWhenAsked: System.InvalidOperationException: first line");
-            because.ItsTrue($"a failure with no test still gets a line ({outcome.Unnamed})", outcome.Unnamed.StartsWith("Failed: <unknown test>: System.ArgumentException: bad", StringComparison.Ordinal));
+            because.ItsTrue($"a failure with no test still gets a line ({outcome.Unnamed})", outcome.Unnamed == "Failed: <unknown test>: System.InvalidOperationException: bad");
+            because.ItsTrue($"a message that starts with a newline keeps its first non-empty line ({outcome.LeadingNewline})",
+                outcome.LeadingNewline == "Failed: <unknown test>: System.InvalidOperationException: Expected 3 but was 4");
+            because.ItsTrue($"a long message is cut to {FailedTest.MaxMessageLength} characters and marked",
+                outcome.Long == "Failed: <unknown test>: System.InvalidOperationException: " + new string('x', FailedTest.MaxMessageLength) + "…");
         })
         .SoBeHappy()
         .UnlessItFailed();
@@ -149,5 +160,5 @@ public class TestExitCodeShould : UnitTestMenuContainer
 
     private sealed record ExitCodeOutcome(int NoRuns, int PassedAndSkipped, int OneFailed);
 
-    private sealed record SummaryLineOutcome(string Named, string Unnamed);
+    private sealed record SummaryLineOutcome(string Named, string Unnamed, string LeadingNewline, string Long);
 }

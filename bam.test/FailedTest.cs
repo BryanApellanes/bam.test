@@ -25,7 +25,8 @@ namespace Bam.Test
 
         /// <summary>
         /// One line naming this failure: <c>Failed: &lt;Type&gt;.&lt;Method&gt;: &lt;ExceptionType&gt;: &lt;first line of the
-        /// message&gt;</c>. Only the message's first line is kept, so the line stays bounded.
+        /// message&gt;</c>. Only the message's first non-empty line is kept, cut to <see cref="MaxMessageLength"/>
+        /// characters, so the line stays bounded.
         /// </summary>
         /// <returns>The line.</returns>
         public string SummaryLine()
@@ -34,9 +35,18 @@ namespace Bam.Test
             string name = method is null ? "<unknown test>" : $"{method.DeclaringType?.FullName ?? "<unknown type>"}.{method.Name}";
             string exceptionType = Exception?.GetType().FullName ?? "<no exception>";
             string message = Exception?.Message ?? string.Empty;
-            int lineEnd = message.IndexOfAny(new[] { '\r', '\n' });
-            string firstLine = lineEnd < 0 ? message : message.Substring(0, lineEnd);
+            string firstLine = message.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? string.Empty;
+            if (firstLine.Length > MaxMessageLength)
+            {
+                firstLine = firstLine.Substring(0, MaxMessageLength) + "…";
+            }
+
             return $"{SummaryPrefix}{name}: {exceptionType}: {firstLine}";
         }
+
+        /// <summary>
+        /// The most characters of the exception message a <see cref="SummaryLine"/> carries.
+        /// </summary>
+        public const int MaxMessageLength = 300;
     }
 }
