@@ -4,19 +4,78 @@ using Bam.Test.Tests.Integration;
 namespace Bam.Test.Tests.Specification;
 
 /// <summary>
-/// A spec fixture that TestExitCodeShould runs in a child process with <c>--spec</c>. Its one spec test fails only
-/// when the child's <see cref="ExitCodeFixture.ModeVariable"/> is <see cref="SpecFailMode"/>, so a normal
-/// <c>--spec</c> run passes it (bam.test#18).
+/// A spec fixture that TestExitCodeShould runs in a child process with <c>--spec</c> (bam.test#18). Its tests fail only
+/// when the child's <see cref="ExitCodeFixture.ModeVariable"/> asks: <see cref="SpecFailMode"/> makes
+/// <see cref="FailOnlyWhenAsked"/> throw from its body, and <see cref="ScenarioFailMode"/> makes the first scenario of
+/// <see cref="AFailsThroughAScenario"/> fail its <c>Then</c>. A normal <c>--spec</c> run passes them all.
 /// </summary>
+/// <remarks>
+/// The runner keeps one container per type and runs these tests in name order, so <see cref="BPassesOnItsOwn"/> runs
+/// right after <see cref="AFailsThroughAScenario"/> in the same container. It fails if A's unrun scenario leaks into it.
+/// </remarks>
 public class SpecFailureFixture : SpecTestContainer
 {
     public const string SpecFailMode = "spec-fail";
+    public const string ScenarioFailMode = "spec-scenario-fail";
     public const string FailureMessage = "deliberate spec fixture failure";
+    public const string FailingScenario = "A1 fails its Then when asked";
+    public const string LeftoverScenario = "A2 never runs once A1 fails";
+    public const string LeftoverMessage = "A2 ran outside its own spec test";
+
+    private static bool Asked(string mode)
+    {
+        return mode.Equals(Environment.GetEnvironmentVariable(ExitCodeFixture.ModeVariable), StringComparison.Ordinal);
+    }
+
+    public override void Setup()
+    {
+        SpecTestRegistry.For<TestReporter>().Use(new ConsoleTestReporter());
+    }
+
+    [SpecTest]
+    public void AFailsThroughAScenario()
+    {
+        Feature("a spec whose first scenario fails", () =>
+        {
+            Scenario(FailingScenario, () => { })
+                .Given("nothing", () => { })
+                .When("nothing happens", () => { })
+                .Then("it fails when asked", (it) =>
+                {
+                    if (Asked(ScenarioFailMode))
+                    {
+                        throw new InvalidOperationException(FailureMessage);
+                    }
+                });
+            Scenario(LeftoverScenario, () => { })
+                .Given("A1 failed", () => { })
+                .When("the runner moves on", () => { })
+                .Then("this scenario must not run in B", (it) =>
+                {
+                    if (Asked(ScenarioFailMode))
+                    {
+                        throw new InvalidOperationException(LeftoverMessage);
+                    }
+                });
+        });
+    }
+
+    [SpecTest]
+    public void BPassesOnItsOwn()
+    {
+        Feature("a spec that passes", () =>
+        {
+            Scenario("B1 passes", () => { })
+                .Given("nothing", () => { })
+                .When("nothing happens", () => { })
+                .Then("it passes", (it) => { });
+        });
+    }
 
     [SpecTest]
     public void FailOnlyWhenAsked()
     {
-        if (SpecFailMode.Equals(Environment.GetEnvironmentVariable(ExitCodeFixture.ModeVariable), StringComparison.Ordinal))
+        if (Asked(SpecFailMode))
         {
             throw new InvalidOperationException(FailureMessage);
         }

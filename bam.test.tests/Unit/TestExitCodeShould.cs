@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using Bam.Test.Specification;
 using Bam.Test.Tests.Integration;
 using Bam.Test.Tests.Specification;
 
@@ -48,11 +49,11 @@ public class TestExitCodeShould : UnitTestMenuContainer
         .ShouldPass<ChildRunOutcome>((because, outcome) =>
         {
             because.ItsTrue("the child finished in time", outcome.Finished);
-            because.ItsTrue("the child counted the spec failure (bam.test#18)", outcome.Output.Contains("0 passed, 1 failed"));
             string expected = FailedTest.SummaryPrefix + typeof(SpecFailureFixture).FullName + "." + nameof(SpecFailureFixture.FailOnlyWhenAsked)
                 + ": " + typeof(InvalidOperationException).FullName + ": " + SpecFailureFixture.FailureMessage;
-            List<string> lines = outcome.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
-            because.ItsTrue("the child named the failing spec test at the start of a line", lines.Contains(expected));
+            List<string> failed = FailedLines(outcome.Output);
+            because.ItsTrue($"the child named exactly the failing spec test (bam.test#18) ({string.Join(" | ", failed)})", failed.Count == 1 && failed[0] == expected);
+            because.ItsTrue("and counted it", outcome.Output.Contains(", 1 failed", StringComparison.Ordinal));
             because.ItsTrue("the failure didn't escape as an unhandled exception", !outcome.Output.Contains("Unhandled exception", StringComparison.Ordinal));
             because.ItsTrue($"the child exited {TestSwitchExecutor.FailedTestsExitCode} (was {outcome.ExitCode})", outcome.ExitCode == TestSwitchExecutor.FailedTestsExitCode);
         })
@@ -61,16 +62,40 @@ public class TestExitCodeShould : UnitTestMenuContainer
     }
 
     [UnitTest]
-    public void PassASpecTestThatDoesNotFail()
+    public void NotRunAFailedSpecsLeftoverScenariosInTheNextSpec()
     {
-        When.A<TestSwitchExecutor>("runs a test executable whose spec test passes",
+        When.A<TestSwitchExecutor>("runs a test executable whose spec test fails its first scenario",
+            () => new TestSwitchExecutor(),
+            (executor) => RunFixture(SpecFailureFixture.ScenarioFailMode, "--spec"))
+        .TheTest
+        .ShouldPass<ChildRunOutcome>((because, outcome) =>
+        {
+            because.ItsTrue("the child finished in time", outcome.Finished);
+            string expected = FailedTest.SummaryPrefix + typeof(SpecFailureFixture).FullName + "." + nameof(SpecFailureFixture.AFailsThroughAScenario)
+                + ": " + typeof(SpecTestFailedException).FullName + ": ";
+            List<string> failed = FailedLines(outcome.Output);
+            because.ItsTrue($"only the spec whose scenario failed is named ({string.Join(" | ", failed)})",
+                failed.Count == 1 && failed[0].StartsWith(expected, StringComparison.Ordinal) && failed[0].Contains(SpecFailureFixture.FailingScenario, StringComparison.Ordinal));
+            because.ItsTrue("the next spec in the same container didn't run the leftover scenario",
+                !outcome.Output.Contains(SpecFailureFixture.LeftoverMessage, StringComparison.Ordinal));
+            because.ItsTrue($"the child exited {TestSwitchExecutor.FailedTestsExitCode} (was {outcome.ExitCode})", outcome.ExitCode == TestSwitchExecutor.FailedTestsExitCode);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void PassSpecTestsThatDoNotFail()
+    {
+        When.A<TestSwitchExecutor>("runs a test executable whose spec tests pass",
             () => new TestSwitchExecutor(),
             (executor) => RunFixture(ExitCodeFixture.PassMode, "--spec"))
         .TheTest
         .ShouldPass<ChildRunOutcome>((because, outcome) =>
         {
             because.ItsTrue("the child finished in time", outcome.Finished);
-            because.ItsTrue("the child counted the spec pass", outcome.Output.Contains("1 passed, 0 failed"));
+            because.ItsTrue("the child counted no failure", outcome.Output.Contains(", 0 failed", StringComparison.Ordinal));
+            because.ItsTrue("and named none", FailedLines(outcome.Output).Count == 0);
             because.ItsTrue($"the child exited 0 (was {outcome.ExitCode})", outcome.ExitCode == 0);
         })
         .SoBeHappy()
@@ -200,6 +225,11 @@ public class TestExitCodeShould : UnitTestMenuContainer
 
         string output = stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
         return new ChildRunOutcome(finished, finished ? process.ExitCode : -1, output);
+    }
+
+    private static List<string> FailedLines(string output)
+    {
+        return output.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.StartsWith(FailedTest.SummaryPrefix, StringComparison.Ordinal)).ToList();
     }
 
     private sealed record ChildRunOutcome(bool Finished, int ExitCode, string Output);

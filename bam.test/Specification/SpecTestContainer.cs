@@ -34,35 +34,60 @@ namespace Bam.Test.Specification
 
         public virtual ILogger Logger { get; set; } = null!;
         
+        /// <summary>
+        /// Runs one spec test: invokes it to queue its features and scenarios, then runs them. The queues are emptied
+        /// when the test ends, pass or fail, so a failed test's remaining scenarios can't run as part of the next spec
+        /// test in this container (bam.test#18).
+        /// </summary>
+        /// <param name="container">The container the spec test queues its features and scenarios on.</param>
+        /// <param name="testMethod">The spec test.</param>
         public void RunSpecTest(SpecTestContainer container, SpecTestMethod testMethod)
         {
-            testMethod.Provider = container;
-            testMethod.Invoke();
-            while (container.FeatureContext.Features.Count > 0)
+            try
             {
-                _currentFeatureSetupContext = container.FeatureContext.Features.Dequeue();
-                _currentFeatureSetupContext.SpecTestContainer = this;
-                if (!_currentFeatureSetupContext.TrySetup((f, x) => Logger.AddEntry("Feature ({0}) failed: {1}", x, f.Description, x.Message)))
+                testMethod.Provider = container;
+                testMethod.Invoke();
+                while (container.FeatureContext.Features.Count > 0)
                 {
-                    Logger.Error("Feature prep failed");
-                    throw new FeatureSetupFailedException(_currentFeatureSetupContext.Description);
-                }
-                else
-                {
-                    while (ScenarioContext.Scenarios.Count > 0)
+                    _currentFeatureSetupContext = container.FeatureContext.Features.Dequeue();
+                    _currentFeatureSetupContext.SpecTestContainer = this;
+                    if (!_currentFeatureSetupContext.TrySetup((f, x) => Logger.AddEntry("Feature ({0}) failed: {1}", x, f.Description, x.Message)))
                     {
-                        _currentScenarioContextSetup = ScenarioContext.Scenarios.Dequeue();
-                        _currentScenarioContextSetup.FeatureContext = container.FeatureContext;
-                        _currentScenarioContextSetup.CurrentFeature = _currentFeatureSetupContext;
-                        _currentScenarioContextSetup.SpecTestContainer = this;
-                        bool success = _currentScenarioContextSetup.Execute();
-                        if (!success)
+                        Logger.Error("Feature prep failed");
+                        throw new FeatureSetupFailedException(_currentFeatureSetupContext.Description);
+                    }
+                    else
+                    {
+                        while (ScenarioContext.Scenarios.Count > 0)
                         {
-                            throw new SpecTestFailedException(_currentScenarioContextSetup.Description);
+                            _currentScenarioContextSetup = ScenarioContext.Scenarios.Dequeue();
+                            _currentScenarioContextSetup.FeatureContext = container.FeatureContext;
+                            _currentScenarioContextSetup.CurrentFeature = _currentFeatureSetupContext;
+                            _currentScenarioContextSetup.SpecTestContainer = this;
+                            bool success = _currentScenarioContextSetup.Execute();
+                            if (!success)
+                            {
+                                throw new SpecTestFailedException(_currentScenarioContextSetup.Description);
+                            }
                         }
                     }
                 }
             }
+            finally
+            {
+                container.ResetSpecState();
+                ResetSpecState();
+            }
+        }
+
+        /// <summary>
+        /// Empties the queued features and scenarios and forgets the current scenario.
+        /// </summary>
+        internal void ResetSpecState()
+        {
+            FeatureContext.Features.Clear();
+            ScenarioContext.Scenarios.Clear();
+            ScenarioContext.CurrentScenario = null!;
         }
 
         public void Feature<T>(string feature, Action<T> featureSetup)

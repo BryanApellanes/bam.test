@@ -25,14 +25,7 @@ namespace Bam.Test.Specification
             {
                 SpecTestContainer specContainer = GetContainer(test);
                 specContainer.Setup();
-                try
-                {
-                    specContainer.RunSpecTest(specContainer, (SpecTestMethod)test);
-                }
-                finally
-                {
-                    specContainer.TearDown();
-                }
+                RunThenTearDown(specContainer, (SpecTestMethod)test);
                 TestSummary.PassedTests.Add(test);
                 FireTestPassed(args);
             }
@@ -49,6 +42,35 @@ namespace Bam.Test.Specification
                 FireTestFailed(test, ex.GetBaseException());
             }
             FireTestFinished(args);
+        }
+
+        /// <summary>
+        /// Runs the spec test, then its container's teardown. When both throw, the spec's failure is kept and the
+        /// teardown's failure is reported with it, so a teardown error can't hide why the spec failed.
+        /// </summary>
+        private static void RunThenTearDown(SpecTestContainer specContainer, SpecTestMethod test)
+        {
+            Exception? specFailure = null;
+            try
+            {
+                specContainer.RunSpecTest(specContainer, test);
+            }
+            catch (Exception ex)
+            {
+                specFailure = ex;
+                throw;
+            }
+            finally
+            {
+                try
+                {
+                    specContainer.TearDown();
+                }
+                catch (Exception teardownFailure) when (specFailure is not null)
+                {
+                    throw new AggregateException(specFailure.GetBaseException(), teardownFailure);
+                }
+            }
         }
 
         private SpecTestContainer GetContainer(TestMethod test)
