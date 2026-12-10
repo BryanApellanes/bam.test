@@ -75,6 +75,7 @@ namespace Bam.Test.Specification
             }
             finally
             {
+                // The runner passes this container as both; reset each in case a caller passes another.
                 container.ResetSpecState();
                 ResetSpecState();
             }

@@ -10,7 +10,8 @@ namespace Bam.Test.Tests.Specification;
 /// <see cref="AFailsThroughAScenario"/> fail its <c>Then</c>. A normal <c>--spec</c> run passes them all.
 /// </summary>
 /// <remarks>
-/// The runner keeps one container per type and runs these tests in name order, so <see cref="BPassesOnItsOwn"/> runs
+/// The runner keeps one container per type and runs spec tests in ordinal order of their description (for a bare
+/// <c>[SpecTest]</c>, the method name split into words), so <see cref="BPassesOnItsOwn"/> runs
 /// right after <see cref="AFailsThroughAScenario"/> in the same container. It fails if A's unrun scenario leaks into it.
 /// </remarks>
 public class SpecFailureFixture : SpecTestContainer

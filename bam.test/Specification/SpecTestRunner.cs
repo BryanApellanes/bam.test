@@ -46,7 +46,8 @@ namespace Bam.Test.Specification
 
         /// <summary>
         /// Runs the spec test, then its container's teardown. When both throw, the spec's failure is kept and the
-        /// teardown's failure is reported with it, so a teardown error can't hide why the spec failed.
+        /// teardown's failure is reported with it, so a teardown error can't hide why the spec failed. A skipped spec
+        /// whose teardown throws is recorded as failed, not skipped, on purpose: the teardown did fail.
         /// </summary>
         private static void RunThenTearDown(SpecTestContainer specContainer, SpecTestMethod test)
         {
