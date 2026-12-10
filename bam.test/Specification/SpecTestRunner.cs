@@ -34,7 +34,7 @@ namespace Bam.Test.Specification
                     specContainer.TearDown();
                 }
                 TestSummary.PassedTests.Add(test);
-                FireEvent(TestPassed, args);
+                FireTestPassed(args);
             }
             catch (Exception ex) when (ex.GetBaseException() is SkipTestException skipTestException)
             {
@@ -48,7 +48,7 @@ namespace Bam.Test.Specification
             {
                 FireTestFailed(test, ex.GetBaseException());
             }
-            FireEvent(TestFinished, args);
+            FireTestFinished(args);
         }
 
         private SpecTestContainer GetContainer(TestMethod test)
