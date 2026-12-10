@@ -13,15 +13,42 @@ namespace Bam.Test.Specification
             _specContainers = new Dictionary<Type, SpecTestContainer>();
         }
 
+        /// <summary>
+        /// Runs one spec test, recording a failure in the summary and firing the failed event instead of letting the
+        /// exception escape the runner (bam.test#18), as <see cref="TestRunner{TTestMethod}.RunTest(TestMethod)"/> does.
+        /// </summary>
+        /// <param name="test">The spec test to run.</param>
         public override void RunTest(TestMethod test)
         {
-            MethodInfo testMethod = test.Method;
-            Type containerType = testMethod.DeclaringType!;
-            SpecTestContainer specContainer = GetContainer(test);
-            specContainer.Setup();
-            specContainer.RunSpecTest(specContainer, (SpecTestMethod)test);
-            TestSummary.PassedTests.Add(test);
-            specContainer.TearDown();
+            TestEventArgs<SpecTestMethod> args = FireTestStarting(test);
+            try
+            {
+                SpecTestContainer specContainer = GetContainer(test);
+                specContainer.Setup();
+                try
+                {
+                    specContainer.RunSpecTest(specContainer, (SpecTestMethod)test);
+                }
+                finally
+                {
+                    specContainer.TearDown();
+                }
+                TestSummary.PassedTests.Add(test);
+                FireEvent(TestPassed, args);
+            }
+            catch (Exception ex) when (ex.GetBaseException() is SkipTestException skipTestException)
+            {
+                FireTestSkipped(test, skipTestException);
+            }
+            catch (ReflectionTypeLoadException rtle)
+            {
+                FireTestFailed(test, rtle);
+            }
+            catch (Exception ex)
+            {
+                FireTestFailed(test, ex.GetBaseException());
+            }
+            FireEvent(TestFinished, args);
         }
 
         private SpecTestContainer GetContainer(TestMethod test)

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using Bam.Test.Tests.Integration;
+using Bam.Test.Tests.Specification;
 
 namespace Bam.Test.Tests.Unit;
 
@@ -32,6 +33,45 @@ public class TestExitCodeShould : UnitTestMenuContainer
             because.ItsTrue("exactly once, not once per output channel (bam.test#17 review)", lines.Count(line => line.Contains(FailedTest.SummaryPrefix, StringComparison.Ordinal)) == 1);
             because.ItsTrue($"after the counts (counts at line {counts}, name at line {named})", counts >= 0 && named > counts);
             because.ItsTrue($"the child exited {TestSwitchExecutor.FailedTestsExitCode} (was {outcome.ExitCode})", outcome.ExitCode == TestSwitchExecutor.FailedTestsExitCode);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void CountNameAndExitNonZeroWhenASpecTestFails()
+    {
+        When.A<TestSwitchExecutor>("runs a test executable whose spec test fails",
+            () => new TestSwitchExecutor(),
+            (executor) => RunFixture(SpecFailureFixture.SpecFailMode, "--spec"))
+        .TheTest
+        .ShouldPass<ChildRunOutcome>((because, outcome) =>
+        {
+            because.ItsTrue("the child finished in time", outcome.Finished);
+            because.ItsTrue("the child counted the spec failure (bam.test#18)", outcome.Output.Contains("0 passed, 1 failed"));
+            string expected = FailedTest.SummaryPrefix + typeof(SpecFailureFixture).FullName + "." + nameof(SpecFailureFixture.FailOnlyWhenAsked)
+                + ": " + typeof(InvalidOperationException).FullName + ": " + SpecFailureFixture.FailureMessage;
+            List<string> lines = outcome.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+            because.ItsTrue("the child named the failing spec test at the start of a line", lines.Contains(expected));
+            because.ItsTrue("the failure didn't escape as an unhandled exception", !outcome.Output.Contains("Unhandled exception", StringComparison.Ordinal));
+            because.ItsTrue($"the child exited {TestSwitchExecutor.FailedTestsExitCode} (was {outcome.ExitCode})", outcome.ExitCode == TestSwitchExecutor.FailedTestsExitCode);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void PassASpecTestThatDoesNotFail()
+    {
+        When.A<TestSwitchExecutor>("runs a test executable whose spec test passes",
+            () => new TestSwitchExecutor(),
+            (executor) => RunFixture(ExitCodeFixture.PassMode, "--spec"))
+        .TheTest
+        .ShouldPass<ChildRunOutcome>((because, outcome) =>
+        {
+            because.ItsTrue("the child finished in time", outcome.Finished);
+            because.ItsTrue("the child counted the spec pass", outcome.Output.Contains("1 passed, 0 failed"));
+            because.ItsTrue($"the child exited 0 (was {outcome.ExitCode})", outcome.ExitCode == 0);
         })
         .SoBeHappy()
         .UnlessItFailed();
@@ -70,7 +110,9 @@ public class TestExitCodeShould : UnitTestMenuContainer
                 FailedTest unnamed = new FailedTest { Exception = new InvalidOperationException("bad") };
                 FailedTest leadingNewline = new FailedTest { Exception = new InvalidOperationException("\r\n  Expected 3 but was 4\nmore") };
                 FailedTest longMessage = new FailedTest { Exception = new InvalidOperationException(new string('x', FailedTest.MaxMessageLength + 50)) };
-                return new SummaryLineOutcome(named.SummaryLine(), unnamed.SummaryLine(), leadingNewline.SummaryLine(), longMessage.SummaryLine());
+                // An emoji (a surrogate pair) straddling the cut: its high surrogate is the last character kept.
+                FailedTest splitPair = new FailedTest { Exception = new InvalidOperationException(new string('x', FailedTest.MaxMessageLength - 1) + "\U0001F600" + "tail") };
+                return new SummaryLineOutcome(named.SummaryLine(), unnamed.SummaryLine(), leadingNewline.SummaryLine(), longMessage.SummaryLine(), splitPair.SummaryLine());
             })
         .TheTest
         .ShouldPass<SummaryLineOutcome>((because, outcome) =>
@@ -81,7 +123,10 @@ public class TestExitCodeShould : UnitTestMenuContainer
             because.ItsTrue($"a message that starts with a newline keeps its first non-empty line ({outcome.LeadingNewline})",
                 outcome.LeadingNewline == "Failed: <unknown test>: System.InvalidOperationException: Expected 3 but was 4");
             because.ItsTrue($"a long message is cut to {FailedTest.MaxMessageLength} characters and marked",
-                outcome.Long == "Failed: <unknown test>: System.InvalidOperationException: " + new string('x', FailedTest.MaxMessageLength) + "…");
+                outcome.Long == "Failed: <unknown test>: System.InvalidOperationException: " + new string('x', FailedTest.MaxMessageLength) + FailedTest.TruncationMarker);
+            because.ItsTrue("the marker is ASCII", FailedTest.TruncationMarker.All(c => c < 128));
+            because.ItsTrue("a cut that would split a surrogate pair keeps neither half",
+                outcome.SplitPair == "Failed: <unknown test>: System.InvalidOperationException: " + new string('x', FailedTest.MaxMessageLength - 1) + FailedTest.TruncationMarker);
         })
         .SoBeHappy()
         .UnlessItFailed();
@@ -117,9 +162,10 @@ public class TestExitCodeShould : UnitTestMenuContainer
     }
 
     /// <summary>
-    /// Runs this test executable again in a child process with only the exit code fixture selected.
+    /// Runs this test executable again in a child process with only the exit code fixture selected, or with
+    /// <paramref name="testSwitch"/> instead.
     /// </summary>
-    private static ChildRunOutcome RunFixture(string mode)
+    private static ChildRunOutcome RunFixture(string mode, string? testSwitch = null)
     {
         string processPath = Environment.ProcessPath ?? throw new InvalidOperationException("Unable to determine the current process path");
         ProcessStartInfo startInfo = new ProcessStartInfo(processPath)
@@ -137,7 +183,7 @@ public class TestExitCodeShould : UnitTestMenuContainer
             startInfo.ArgumentList.Add(entryAssembly);
         }
 
-        startInfo.ArgumentList.Add($"--it={ExitCodeFixture.Selector}");
+        startInfo.ArgumentList.Add(testSwitch ?? $"--it={ExitCodeFixture.Selector}");
         startInfo.Environment["BAM_ARG_STYLE"] = "Posix";
         startInfo.Environment[ExitCodeFixture.ModeVariable] = mode;
 
@@ -160,5 +206,5 @@ public class TestExitCodeShould : UnitTestMenuContainer
 
     private sealed record ExitCodeOutcome(int NoRuns, int PassedAndSkipped, int OneFailed);
 
-    private sealed record SummaryLineOutcome(string Named, string Unnamed, string LeadingNewline, string Long);
+    private sealed record SummaryLineOutcome(string Named, string Unnamed, string LeadingNewline, string Long, string SplitPair);
 }
