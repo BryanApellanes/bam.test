@@ -24,7 +24,7 @@ namespace Bam.Test
         /// executed test fails, the process exits with <see cref="FailedTestsExitCode"/> after the summaries are logged.
         /// </summary>
         /// <param name="assembly">The assembly containing the tests.</param>
-        /// <param name="logger">The logger the summaries are written to.</param>
+        /// <param name="logger">The logger the summary counts are written to. Failed tests are named on the console only.</param>
         /// <param name="arguments">The parsed command line arguments.</param>
         /// <returns>True if any test switch was executed; otherwise false. A run with a failed test never returns.</returns>
         public bool ExecuteTestSwitches(Assembly assembly, ILogger logger, IParsedArguments arguments)

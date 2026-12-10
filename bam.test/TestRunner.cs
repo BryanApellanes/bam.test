@@ -236,6 +236,20 @@ namespace Bam.Test
             FireEvent(TestSkipped, new TestSkippedEventArgs(test, skipTestException.Reason));
         }
 
+        /// <summary>Fires <see cref="TestPassed"/> for a test that ran without failing.</summary>
+        /// <param name="args">The arguments <see cref="FireTestStarting"/> returned for the test.</param>
+        protected void FireTestPassed(TestEventArgs<TTestMethod> args)
+        {
+            FireEvent(TestPassed, args);
+        }
+
+        /// <summary>Fires <see cref="TestFinished"/> once a test has passed, failed or been skipped.</summary>
+        /// <param name="args">The arguments <see cref="FireTestStarting"/> returned for the test.</param>
+        protected void FireTestFinished(TestEventArgs<TTestMethod> args)
+        {
+            FireEvent(TestFinished, args);
+        }
+
         protected TestEventArgs<TTestMethod> FireTestStarting(TestMethod test)
         {
             TestEventArgs<TTestMethod> args = new TestEventArgs<TTestMethod> { Test = test, TestRunner = this, Tag = Tag, Assembly = test.Method.DeclaringType!.Assembly };
