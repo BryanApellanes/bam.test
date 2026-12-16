@@ -126,11 +126,15 @@ namespace Bam.Test.Specification
             return ScenarioContext.CurrentScenario.Given(given, givenAction);
         }
 
-        TestReporter? _defaultReporter;
+        /// <summary>
+        /// The reporter every container without a registered one shares. One for the process, because each
+        /// <see cref="TestReporter"/> keeps a background loop running until the process ends (bam.test#22 review).
+        /// </summary>
+        static readonly Lazy<TestReporter> DefaultReporter = new Lazy<TestReporter>(() => new ConsoleTestReporter());
 
         /// <summary>
-        /// Gets the <see cref="TestReporter"/> registered in <see cref="SpecTestRegistry"/>, or, when none is, a
-        /// <see cref="ConsoleTestReporter"/> this container creates once and keeps (bam.test#20).
+        /// Gets the <see cref="TestReporter"/> registered in <see cref="SpecTestRegistry"/>, or, when none is, the one
+        /// <see cref="ConsoleTestReporter"/> shared by every container in the process (bam.test#20).
         /// </summary>
         /// <returns>The reporter; never null.</returns>
         public TestReporter GetReporter()
@@ -140,7 +144,7 @@ namespace Bam.Test.Specification
                 return reporter;
             }
 
-            return _defaultReporter ??= new ConsoleTestReporter();
+            return DefaultReporter.Value;
         }
     }
 }

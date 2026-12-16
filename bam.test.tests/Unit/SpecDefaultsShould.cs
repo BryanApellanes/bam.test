@@ -16,6 +16,7 @@ public class SpecDefaultsShould : UnitTestMenuContainer
     public const string WhenMessage = "the When step broke";
     public const string GivenMessage = "the Given step broke";
     public const string FeatureMessage = "the feature setup broke";
+    public const string SkipReason = "not on this machine";
 
     [UnitTest]
     public void RunASpecWithNoReporterOrLoggerRegistered()
@@ -25,7 +26,7 @@ public class SpecDefaultsShould : UnitTestMenuContainer
             (container) =>
             {
                 Exception? thrown = Run(container, nameof(BareSpecContainer.Passes));
-                return new DefaultsOutcome(thrown, container.Ran, container.GetReporter(), container.GetReporter(), container.Logger);
+                return new DefaultsOutcome(thrown, container.Ran, container.GetReporter(), new BareSpecContainer().GetReporter(), container.Logger);
             })
         .TheTest
         .ShouldPass<DefaultsOutcome>((because, outcome) =>
@@ -33,7 +34,7 @@ public class SpecDefaultsShould : UnitTestMenuContainer
             because.ItsTrue($"the spec ran without throwing ({outcome.Thrown?.GetType().Name}: {outcome.Thrown?.Message})", outcome.Thrown is null);
             because.ItsTrue("its When and Then both ran", outcome.Ran == 2);
             because.ItsTrue($"the default reporter is a ConsoleTestReporter ({outcome.FirstReporter?.GetType().Name})", outcome.FirstReporter is ConsoleTestReporter);
-            because.ItsTrue("the container keeps one default reporter", ReferenceEquals(outcome.FirstReporter, outcome.SecondReporter));
+            because.ItsTrue("every container shares the one default reporter", ReferenceEquals(outcome.FirstReporter, outcome.SecondReporter));
             because.ItsTrue($"the default logger is a ConsoleLogger ({outcome.Logger?.GetType().Name})", outcome.Logger is ConsoleLogger);
         })
         .SoBeHappy()
@@ -87,13 +88,40 @@ public class SpecDefaultsShould : UnitTestMenuContainer
             (container) => new FailedLinesOutcome(
                 Failure(Run(container, nameof(BareSpecContainer.ThenFails))),
                 Failure(Run(new BareSpecContainer(), nameof(BareSpecContainer.WhenFails))),
-                Failure(Run(new BareSpecContainer(), nameof(BareSpecContainer.GivenFails)))))
+                Failure(Run(new BareSpecContainer(), nameof(BareSpecContainer.GivenFails))),
+                Failure(Run(new BareSpecContainer(), nameof(BareSpecContainer.MultiLineThenFails)))))
         .TheTest
         .ShouldPass<FailedLinesOutcome>((because, outcome) =>
         {
             AssertScenarioFailure(because, "Then", outcome.Then, ThenMessage);
             AssertScenarioFailure(because, "When", outcome.When, WhenMessage);
             AssertScenarioFailure(because, "Given", outcome.Given, GivenMessage);
+            because.ItsTrue($"a cause whose message starts with a newline still shows its first line ({outcome.MultiLine.Line})",
+                outcome.MultiLine.Line.EndsWith(": InvalidOperationException: " + ThenMessage, StringComparison.Ordinal));
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void SkipASpecWhoseStepOrFeatureSetupSkips()
+    {
+        // bam.test#22 review: a SkipTestException inside a scenario step or a feature setup now reaches the runner's skip
+        // filter through the spec failure's InnerException, so the spec is recorded as skipped, as a skip in its body is.
+        When.A<SpecTestRunner>("runs specs whose Given and whose feature setup call Skip.When(true, ...)",
+            () => new SpecTestRunner(typeof(BareSpecContainer).Assembly),
+            (runner) =>
+            {
+                runner.RunTest(new SpecTestMethod(typeof(BareSpecContainer).GetMethod(nameof(BareSpecContainer.GivenSkips))!));
+                runner.RunTest(new SpecTestMethod(typeof(BareSpecContainer).GetMethod(nameof(BareSpecContainer.FeatureSkips))!));
+                return new SkipOutcome(runner.TestSummary.SkippedTests.Select(skipped => skipped.Reason).ToList(), runner.TestSummary.FailedTests.Count);
+            })
+        .TheTest
+        .ShouldPass<SkipOutcome>((because, outcome) =>
+        {
+            because.ItsTrue($"both are recorded as skipped ({string.Join(" | ", outcome.SkipReasons)})",
+                outcome.SkipReasons.Count == 2 && outcome.SkipReasons.All(reason => reason == SkipReason));
+            because.ItsTrue($"and neither as failed ({outcome.FailedCount})", outcome.FailedCount == 0);
         })
         .SoBeHappy()
         .UnlessItFailed();
@@ -159,7 +187,8 @@ public class SpecDefaultsShould : UnitTestMenuContainer
         FailedTest failed = new FailedTest
         {
             Test = new ConsoleMethod { Method = typeof(BareSpecContainer).GetMethod(nameof(BareSpecContainer.ThenFails))! },
-            Exception = thrown!,
+            // Through the runner's own reporting path, as a reflected invocation would throw it.
+            Exception = FailedTest.ReportedException(new TargetInvocationException(thrown)),
         };
         return new FailureOutcome(thrown?.GetType().Name ?? "<none>", thrown?.InnerException?.Message ?? "<none>", thrown is null ? "<none>" : failed.SummaryLine());
     }
@@ -212,6 +241,33 @@ public class SpecDefaultsShould : UnitTestMenuContainer
             });
         }
 
+        public void MultiLineThenFails()
+        {
+            Feature("a feature whose Then throws a message starting with a newline", () =>
+            {
+                Scenario(ScenarioName, () => { })
+                    .Given("nothing", () => { })
+                    .When("it runs", () => { })
+                    .Then("it counts to three", (it) => throw new InvalidOperationException("\r\n  " + ThenMessage + "\nmore"));
+            });
+        }
+
+        public void GivenSkips()
+        {
+            Feature("a feature whose Given skips", () =>
+            {
+                Scenario(ScenarioName, () => { })
+                    .Given("a machine it can run on", () => Skip.When(true, SkipReason))
+                    .When("it runs", () => { })
+                    .Then("it never gets here", (it) => { });
+            });
+        }
+
+        public void FeatureSkips()
+        {
+            Feature("a feature whose setup skips", () => Skip.When(true, SkipReason));
+        }
+
         public void GivenFails()
         {
             Feature("a feature whose Given throws", () =>
@@ -230,7 +286,9 @@ public class SpecDefaultsShould : UnitTestMenuContainer
 
     private sealed record ReportedOutcome(Exception Spec, Exception Plain, Exception Alone, Exception WithTeardown);
 
+    private sealed record SkipOutcome(List<string> SkipReasons, int FailedCount);
+
     private sealed record FailureOutcome(string Type, string InnerMessage, string Line);
 
-    private sealed record FailedLinesOutcome(FailureOutcome Then, FailureOutcome When, FailureOutcome Given);
+    private sealed record FailedLinesOutcome(FailureOutcome Then, FailureOutcome When, FailureOutcome Given, FailureOutcome MultiLine);
 }
