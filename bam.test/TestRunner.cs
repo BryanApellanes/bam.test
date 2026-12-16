@@ -213,7 +213,7 @@ namespace Bam.Test
             }
             catch (Exception ex)
             {
-                FireTestFailed(test, ex.GetBaseException());
+                FireTestFailed(test, FailedTest.ReportedException(ex));
             }
             FireEvent(TestFinished, args);
         }

@@ -35,6 +35,12 @@ namespace Bam.Test.Specification
 
         public WhenAction TestAction { get; set; } = null!;
 
+        /// <summary>
+        /// The exception that failed the last <see cref="Execute"/>: its setup, a <c>Given</c>/<c>And</c> step, its
+        /// <c>When</c> or a <c>Then</c>. Null when it passed (bam.test#21).
+        /// </summary>
+        public Exception? FailureException { get; private set; }
+
         public ScenarioSetupContext Given(string given, Action givenAction)
         {
             _setupActions.Enqueue(new ScenarioSetupAction { Description = given, Action = givenAction });
@@ -81,14 +87,15 @@ namespace Bam.Test.Specification
         public bool Execute()
         {
             FireEvent(ScenarioExecuting, new SpecTestEventArgs { ScenarioSetupContext = this, TestAction = TestAction });
-            TestReporter reporter = SpecTestContainer.GetReporter()!;
-            if (!TrySetup())
+            FailureException = null;
+            TestReporter reporter = SpecTestContainer.GetReporter();
+            if (!TrySetup((setup, ex) => FailureException = ex))
             {
-                reporter!.AddWarningMessage("Failed to setup scenario: ({0})", Description);
+                reporter.AddWarningMessage("Failed to setup scenario: ({0})", Description);
                 FireEvent(ScenarioSetupFailed, new SpecTestEventArgs { ScenarioSetupContext = this, TestAction = TestAction });
                 return false;
             }
-            reporter!.AddMessage("Scenario: {0}", Description);
+            reporter.AddMessage("Scenario: {0}", Description);
             FireEvent(ScenarioSetup, new SpecTestEventArgs { ScenarioSetupContext = this, TestAction = TestAction });
             while (_setupActions.Count > 0)
             {
@@ -101,6 +108,7 @@ namespace Bam.Test.Specification
                 }
                 catch (Exception ex)
                 {
+                    FailureException = ex;
                     reporter.AddErrorMessage("Error setting up scenario ({0})\r\n\t{1}: {2}", ex, Description, action.Description, ex.Message);
                     FireEvent(ScenarioSetupStepFailed, new SpecTestEventArgs { ScenarioSetupContext = this, TestAction = TestAction, Exception = ex });
                     return false;
@@ -114,6 +122,7 @@ namespace Bam.Test.Specification
             }
             catch (Exception ex)
             {
+                FailureException = ex;
                 reporter.AddErrorMessage("Error running scenario ({0}): {1}", ex, Description, ex.Message);
                 FireEvent(ScenarioTestFailed, new SpecTestEventArgs { ScenarioSetupContext = this, TestAction = TestAction });
                 return false;
@@ -129,6 +138,7 @@ namespace Bam.Test.Specification
                 }
                 catch (Exception ex)
                 {
+                    FailureException = ex;
                     reporter.AddErrorMessage("Error running assertions for scenario ({0}): {1}", ex, Description, ex.Message);
                     FireEvent(AssertionFailed, new SpecTestEventArgs { ScenarioSetupContext = this, TestAction = TestAction, Exception = ex, AssertionAction = action });
                     return false;

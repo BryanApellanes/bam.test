@@ -39,7 +39,7 @@ namespace Bam.Test.Specification
             }
             catch (Exception ex)
             {
-                FireTestFailed(test, ex.GetBaseException());
+                FireTestFailed(test, FailedTest.ReportedException(ex));
             }
             FireTestFinished(args);
         }
@@ -69,7 +69,7 @@ namespace Bam.Test.Specification
                 }
                 catch (Exception teardownFailure) when (specFailure is not null)
                 {
-                    throw new AggregateException(specFailure.GetBaseException(), teardownFailure);
+                    throw new AggregateException(FailedTest.ReportedException(specFailure), teardownFailure);
                 }
             }
         }
