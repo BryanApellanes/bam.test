@@ -99,6 +99,31 @@ public class SpecDefaultsShould : UnitTestMenuContainer
         .UnlessItFailed();
     }
 
+    [UnitTest]
+    public void ReportASpecFailureRatherThanItsCause()
+    {
+        When.A<BareSpecContainer>("works out what the runner reports for a wrapped spec failure and a wrapped plain failure",
+            () => new BareSpecContainer(),
+            (_) =>
+            {
+                SpecTestFailedException spec = new SpecTestFailedException(BareSpecContainer.ScenarioName, new InvalidOperationException(ThenMessage));
+                InvalidOperationException plain = new InvalidOperationException("outer", new ArgumentException("inner"));
+                return new ReportedOutcome(
+                    FailedTest.ReportedException(new TargetInvocationException(spec)),
+                    FailedTest.ReportedException(new TargetInvocationException(plain)),
+                    FailedTest.ReportedException(new TargetInvocationException(new InvalidOperationException("alone"))));
+            })
+        .TheTest
+        .ShouldPass<ReportedOutcome>((because, outcome) =>
+        {
+            because.ItsTrue($"a wrapped spec failure is reported as itself ({outcome.Spec.GetType().Name})", outcome.Spec is SpecTestFailedException);
+            because.ItsTrue($"a wrapped plain failure is still reported by its base exception, as before ({outcome.Plain.Message})", outcome.Plain is ArgumentException);
+            because.ItsTrue($"a lone failure is reported as itself ({outcome.Alone.Message})", outcome.Alone.Message == "alone");
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
     private static void AssertScenarioFailure(Because because, string step, FailureOutcome outcome, string message)
     {
         because.ItsTrue($"a failing {step} throws SpecTestFailedException ({outcome.Type})", outcome.Type == nameof(SpecTestFailedException));
@@ -199,6 +224,8 @@ public class SpecDefaultsShould : UnitTestMenuContainer
     private sealed record DefaultsOutcome(Exception? Thrown, int Ran, TestReporter? FirstReporter, TestReporter? SecondReporter, Bam.Logging.ILogger? Logger);
 
     private sealed record RegisteredOutcome(Exception? Thrown, bool UsesRegistered);
+
+    private sealed record ReportedOutcome(Exception Spec, Exception Plain, Exception Alone);
 
     private sealed record FailureOutcome(string Type, string InnerMessage, string Line);
 
