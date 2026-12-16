@@ -34,23 +34,22 @@ namespace Bam.Test
         public const string TruncationMarker = "...";
 
         /// <summary>
-        /// The exception a failed test is reported by: the first <see cref="Specification.SpecTestFailedException"/> in
-        /// <paramref name="thrown"/>'s chain, whose message names the scenario and its cause (bam.test#21), otherwise the
-        /// base exception, which strips the reflection wrappers a test invocation adds.
+        /// The exception a failed test is reported by. Reflection's <see cref="TargetInvocationException"/> wrappers are
+        /// stripped; when what is left is a <see cref="Specification.SpecTestFailedException"/>, it is reported itself,
+        /// because its message names the scenario and its cause (bam.test#21). Anything else is reported by its base
+        /// exception, as before, so a spec's teardown <see cref="AggregateException"/> stays whole.
         /// </summary>
         /// <param name="thrown">What the test invocation threw.</param>
         /// <returns>The exception to report.</returns>
         public static Exception ReportedException(Exception thrown)
         {
-            for (Exception? current = thrown; current is not null; current = current.InnerException)
+            Exception current = thrown;
+            while (current is TargetInvocationException && current.InnerException is not null)
             {
-                if (current is Specification.SpecTestFailedException)
-                {
-                    return current;
-                }
+                current = current.InnerException;
             }
 
-            return thrown.GetBaseException();
+            return current is Specification.SpecTestFailedException ? current : thrown.GetBaseException();
         }
 
         /// <summary>

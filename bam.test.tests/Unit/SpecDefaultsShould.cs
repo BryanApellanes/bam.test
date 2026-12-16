@@ -102,7 +102,7 @@ public class SpecDefaultsShould : UnitTestMenuContainer
     [UnitTest]
     public void ReportASpecFailureRatherThanItsCause()
     {
-        When.A<BareSpecContainer>("works out what the runner reports for a wrapped spec failure and a wrapped plain failure",
+        When.A<BareSpecContainer>("works out what the runner reports for a wrapped spec failure, a wrapped plain failure, a lone failure and a spec failure with a teardown failure",
             () => new BareSpecContainer(),
             (_) =>
             {
@@ -111,7 +111,8 @@ public class SpecDefaultsShould : UnitTestMenuContainer
                 return new ReportedOutcome(
                     FailedTest.ReportedException(new TargetInvocationException(spec)),
                     FailedTest.ReportedException(new TargetInvocationException(plain)),
-                    FailedTest.ReportedException(new TargetInvocationException(new InvalidOperationException("alone"))));
+                    FailedTest.ReportedException(new TargetInvocationException(new InvalidOperationException("alone"))),
+                    FailedTest.ReportedException(new AggregateException(spec, new InvalidOperationException("teardown"))));
             })
         .TheTest
         .ShouldPass<ReportedOutcome>((because, outcome) =>
@@ -119,6 +120,8 @@ public class SpecDefaultsShould : UnitTestMenuContainer
             because.ItsTrue($"a wrapped spec failure is reported as itself ({outcome.Spec.GetType().Name})", outcome.Spec is SpecTestFailedException);
             because.ItsTrue($"a wrapped plain failure is still reported by its base exception, as before ({outcome.Plain.Message})", outcome.Plain is ArgumentException);
             because.ItsTrue($"a lone failure is reported as itself ({outcome.Alone.Message})", outcome.Alone.Message == "alone");
+            because.ItsTrue($"a spec failure with a teardown failure stays one AggregateException of both ({outcome.WithTeardown.GetType().Name})",
+                outcome.WithTeardown is AggregateException aggregate && aggregate.InnerExceptions.Count == 2 && aggregate.InnerExceptions[0] is SpecTestFailedException);
         })
         .SoBeHappy()
         .UnlessItFailed();
@@ -225,7 +228,7 @@ public class SpecDefaultsShould : UnitTestMenuContainer
 
     private sealed record RegisteredOutcome(Exception? Thrown, bool UsesRegistered);
 
-    private sealed record ReportedOutcome(Exception Spec, Exception Plain, Exception Alone);
+    private sealed record ReportedOutcome(Exception Spec, Exception Plain, Exception Alone, Exception WithTeardown);
 
     private sealed record FailureOutcome(string Type, string InnerMessage, string Line);
 
