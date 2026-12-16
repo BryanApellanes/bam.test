@@ -3,6 +3,7 @@
 */
 
 using Bam.DependencyInjection;
+using Bam.Console;
 using Bam.Logging;
 using Bam.Services;
 
@@ -32,7 +33,16 @@ namespace Bam.Test.Specification
         public virtual void Setup() { }
         public virtual void TearDown() { }
 
-        public virtual ILogger Logger { get; set; } = null!;
+        ILogger? _logger;
+
+        /// <summary>
+        /// The logger feature setup failures are written to. A <see cref="ConsoleLogger"/> unless one is set (bam.test#20).
+        /// </summary>
+        public virtual ILogger Logger
+        {
+            get => _logger ??= new ConsoleLogger();
+            set => _logger = value;
+        }
         
         /// <summary>
         /// Runs one spec test: invokes it to queue its features and scenarios, then runs them. The queues are emptied
@@ -51,10 +61,15 @@ namespace Bam.Test.Specification
                 {
                     _currentFeatureSetupContext = container.FeatureContext.Features.Dequeue();
                     _currentFeatureSetupContext.SpecTestContainer = this;
-                    if (!_currentFeatureSetupContext.TrySetup((f, x) => Logger.AddEntry("Feature ({0}) failed: {1}", x, f.Description, x.Message)))
+                    Exception? featureFailure = null;
+                    if (!_currentFeatureSetupContext.TrySetup((f, x) =>
+                        {
+                            featureFailure = x;
+                            Logger.AddEntry("Feature ({0}) failed: {1}", x, f.Description, x.Message);
+                        }))
                     {
                         Logger.Error("Feature prep failed");
-                        throw new FeatureSetupFailedException(_currentFeatureSetupContext.Description);
+                        throw new FeatureSetupFailedException(_currentFeatureSetupContext.Description, featureFailure);
                     }
                     else
                     {
@@ -67,7 +82,7 @@ namespace Bam.Test.Specification
                             bool success = _currentScenarioContextSetup.Execute();
                             if (!success)
                             {
-                                throw new SpecTestFailedException(_currentScenarioContextSetup.Description);
+                                throw new SpecTestFailedException(_currentScenarioContextSetup.Description, _currentScenarioContextSetup.FailureException);
                             }
                         }
                     }
@@ -111,18 +126,21 @@ namespace Bam.Test.Specification
             return ScenarioContext.CurrentScenario.Given(given, givenAction);
         }
 
+        TestReporter? _defaultReporter;
+
         /// <summary>
-        /// Gets the reporter from the SpecTestRegistry if it exists, otherwise returns a new SpecTestReporter.
+        /// Gets the <see cref="TestReporter"/> registered in <see cref="SpecTestRegistry"/>, or, when none is, a
+        /// <see cref="ConsoleTestReporter"/> this container creates once and keeps (bam.test#20).
         /// </summary>
-        /// <returns></returns>
-        public TestReporter? GetReporter()
+        /// <returns>The reporter; never null.</returns>
+        public TestReporter GetReporter()
         {
-            if (SpecTestRegistry.TryGet(out TestReporter reporter))
+            if (SpecTestRegistry.TryGet(out TestReporter reporter) && reporter is not null)
             {
                 return reporter;
             }
 
-            return null;
+            return _defaultReporter ??= new ConsoleTestReporter();
         }
     }
 }

@@ -76,6 +76,8 @@ public class TestExitCodeShould : UnitTestMenuContainer
             List<string> failed = FailedLines(outcome.Output);
             because.ItsTrue($"only the spec whose scenario failed is named ({string.Join(" | ", failed)})",
                 failed.Count == 1 && failed[0].StartsWith(expected, StringComparison.Ordinal) && failed[0].Contains(SpecFailureFixture.FailingScenario, StringComparison.Ordinal));
+            because.ItsTrue("and the line carries the failing Then's own message (bam.test#21)",
+                failed.Count == 1 && failed[0].Contains(SpecFailureFixture.FailureMessage, StringComparison.Ordinal));
             because.ItsTrue("the next spec in the same container didn't run the leftover scenario",
                 !outcome.Output.Contains(SpecFailureFixture.LeftoverMessage, StringComparison.Ordinal));
             because.ItsTrue($"the child exited {TestSwitchExecutor.FailedTestsExitCode} (was {outcome.ExitCode})", outcome.ExitCode == TestSwitchExecutor.FailedTestsExitCode);

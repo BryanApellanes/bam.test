@@ -1,0 +1,206 @@
+using System.Reflection;
+using Bam.Console;
+using Bam.Test.Specification;
+
+namespace Bam.Test.Tests.Unit;
+
+/// <summary>
+/// Pins bam.test#20: the spec DSL runs with no registered <see cref="TestReporter"/> and no <see cref="SpecTestContainer.Logger"/>,
+/// and a failing feature setup reports <see cref="FeatureSetupFailedException"/>. Pins bam.test#21: a failed scenario's
+/// exception is the <see cref="SpecTestFailedException"/>'s inner exception, and its message reaches the <c>Failed:</c> line.
+/// </summary>
+[UnitTestMenu("SpecDefaultsShould")]
+public class SpecDefaultsShould : UnitTestMenuContainer
+{
+    public const string ThenMessage = "Expected 3 but was 4";
+    public const string WhenMessage = "the When step broke";
+    public const string GivenMessage = "the Given step broke";
+    public const string FeatureMessage = "the feature setup broke";
+
+    [UnitTest]
+    public void RunASpecWithNoReporterOrLoggerRegistered()
+    {
+        When.A<BareSpecContainer>("runs a passing scenario in a container that registers no reporter and sets no logger",
+            () => new BareSpecContainer(),
+            (container) =>
+            {
+                Exception? thrown = Run(container, nameof(BareSpecContainer.Passes));
+                return new DefaultsOutcome(thrown, container.Ran, container.GetReporter(), container.GetReporter(), container.Logger);
+            })
+        .TheTest
+        .ShouldPass<DefaultsOutcome>((because, outcome) =>
+        {
+            because.ItsTrue($"the spec ran without throwing ({outcome.Thrown?.GetType().Name}: {outcome.Thrown?.Message})", outcome.Thrown is null);
+            because.ItsTrue("its When and Then both ran", outcome.Ran == 2);
+            because.ItsTrue($"the default reporter is a ConsoleTestReporter ({outcome.FirstReporter?.GetType().Name})", outcome.FirstReporter is ConsoleTestReporter);
+            because.ItsTrue("the container keeps one default reporter", ReferenceEquals(outcome.FirstReporter, outcome.SecondReporter));
+            because.ItsTrue($"the default logger is a ConsoleLogger ({outcome.Logger?.GetType().Name})", outcome.Logger is ConsoleLogger);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void UseARegisteredReporterOverTheDefault()
+    {
+        When.A<BareSpecContainer>("runs a passing scenario in a container that registers its own reporter",
+            () => new BareSpecContainer(),
+            (container) =>
+            {
+                ConsoleTestReporter registered = new ConsoleTestReporter();
+                container.SpecTestRegistry.For<TestReporter>().Use(registered);
+                Exception? thrown = Run(container, nameof(BareSpecContainer.Passes));
+                return new RegisteredOutcome(thrown, ReferenceEquals(container.GetReporter(), registered));
+            })
+        .TheTest
+        .ShouldPass<RegisteredOutcome>((because, outcome) =>
+        {
+            because.ItsTrue($"the spec ran without throwing ({outcome.Thrown?.Message})", outcome.Thrown is null);
+            because.ItsTrue("the registered reporter is the one used", outcome.UsesRegistered);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void ReportAFailedFeatureSetupAsFeatureSetupFailed()
+    {
+        When.A<BareSpecContainer>("runs a spec whose feature setup throws, with no logger set",
+            () => new BareSpecContainer(),
+            (container) => Failure(Run(container, nameof(BareSpecContainer.FeatureFails))))
+        .TheTest
+        .ShouldPass<FailureOutcome>((because, outcome) =>
+        {
+            because.ItsTrue($"it throws FeatureSetupFailedException, not a NullReferenceException ({outcome.Type})", outcome.Type == nameof(FeatureSetupFailedException));
+            because.ItsTrue($"the setup's exception is the inner exception ({outcome.InnerMessage})", outcome.InnerMessage == FeatureMessage);
+            because.ItsTrue($"the message names the feature, with its parenthesis closed ({outcome.Line})", outcome.Line.Contains("(Feature (a feature whose setup throws))", StringComparison.Ordinal));
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void PutTheScenarioFailureOnTheFailedLine()
+    {
+        When.A<BareSpecContainer>("runs scenarios whose Then, When and Given throw",
+            () => new BareSpecContainer(),
+            (container) => new FailedLinesOutcome(
+                Failure(Run(container, nameof(BareSpecContainer.ThenFails))),
+                Failure(Run(new BareSpecContainer(), nameof(BareSpecContainer.WhenFails))),
+                Failure(Run(new BareSpecContainer(), nameof(BareSpecContainer.GivenFails)))))
+        .TheTest
+        .ShouldPass<FailedLinesOutcome>((because, outcome) =>
+        {
+            AssertScenarioFailure(because, "Then", outcome.Then, ThenMessage);
+            AssertScenarioFailure(because, "When", outcome.When, WhenMessage);
+            AssertScenarioFailure(because, "Given", outcome.Given, GivenMessage);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    private static void AssertScenarioFailure(Because because, string step, FailureOutcome outcome, string message)
+    {
+        because.ItsTrue($"a failing {step} throws SpecTestFailedException ({outcome.Type})", outcome.Type == nameof(SpecTestFailedException));
+        because.ItsTrue($"the {step}'s exception is the inner exception ({outcome.InnerMessage})", outcome.InnerMessage == message);
+        because.ItsTrue($"the Failed: line says why the {step} failed ({outcome.Line})",
+            outcome.Line.StartsWith(FailedTest.SummaryPrefix, StringComparison.Ordinal) && outcome.Line.Contains(message, StringComparison.Ordinal)
+            && outcome.Line.Contains(BareSpecContainer.ScenarioName, StringComparison.Ordinal));
+    }
+
+    private static Exception? Run(BareSpecContainer container, string methodName)
+    {
+        MethodInfo method = typeof(BareSpecContainer).GetMethod(methodName)!;
+        try
+        {
+            container.RunSpecTest(container, new SpecTestMethod(method));
+            return null;
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is not null)
+        {
+            return ex.InnerException;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
+
+    private static FailureOutcome Failure(Exception? thrown)
+    {
+        FailedTest failed = new FailedTest
+        {
+            Test = new ConsoleMethod { Method = typeof(BareSpecContainer).GetMethod(nameof(BareSpecContainer.ThenFails))! },
+            Exception = thrown!,
+        };
+        return new FailureOutcome(thrown?.GetType().Name ?? "<none>", thrown?.InnerException?.Message ?? "<none>", thrown is null ? "<none>" : failed.SummaryLine());
+    }
+
+    /// <summary>
+    /// A spec container that registers no reporter and sets no logger. Its methods carry no <see cref="SpecTestAttribute"/>,
+    /// so the <c>--spec</c> runner never picks them up; the tests above run them directly.
+    /// </summary>
+    public class BareSpecContainer : SpecTestContainer
+    {
+        public const string ScenarioName = "a scenario in a bare container";
+
+        public int Ran { get; private set; }
+
+        public void Passes()
+        {
+            Feature("a feature in a bare container", () =>
+            {
+                Scenario(ScenarioName, () => { })
+                    .Given("nothing", () => { })
+                    .When("it runs", () => Ran++)
+                    .Then("it passes", (it) => Ran++);
+            });
+        }
+
+        public void FeatureFails()
+        {
+            Feature("a feature whose setup throws", () => throw new InvalidOperationException(FeatureMessage));
+        }
+
+        public void ThenFails()
+        {
+            Feature("a feature whose Then throws", () =>
+            {
+                Scenario(ScenarioName, () => { })
+                    .Given("nothing", () => { })
+                    .When("it runs", () => { })
+                    .Then("it counts to three", (it) => throw new InvalidOperationException(ThenMessage));
+            });
+        }
+
+        public void WhenFails()
+        {
+            Feature("a feature whose When throws", () =>
+            {
+                Scenario(ScenarioName, () => { })
+                    .Given("nothing", () => { })
+                    .When("it runs", () => throw new InvalidOperationException(WhenMessage))
+                    .Then("it never gets here", (it) => { });
+            });
+        }
+
+        public void GivenFails()
+        {
+            Feature("a feature whose Given throws", () =>
+            {
+                Scenario(ScenarioName, () => { })
+                    .Given("it sets up", () => throw new InvalidOperationException(GivenMessage))
+                    .When("it runs", () => { })
+                    .Then("it never gets here", (it) => { });
+            });
+        }
+    }
+
+    private sealed record DefaultsOutcome(Exception? Thrown, int Ran, TestReporter? FirstReporter, TestReporter? SecondReporter, Bam.Logging.ILogger? Logger);
+
+    private sealed record RegisteredOutcome(Exception? Thrown, bool UsesRegistered);
+
+    private sealed record FailureOutcome(string Type, string InnerMessage, string Line);
+
+    private sealed record FailedLinesOutcome(FailureOutcome Then, FailureOutcome When, FailureOutcome Given);
+}
