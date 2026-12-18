@@ -9,6 +9,7 @@
             try
             {
                 Result = Func(context);
+                Passed = true;
             }
             catch (Exception ex)
             {
