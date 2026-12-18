@@ -78,6 +78,10 @@ namespace Bam.Test
                 Record(runner.TestSummary);
             }
 
+            // Spec output goes through TestReporter's background loop: write what's left before the process can exit
+            // (bam.test#24).
+            TestReporter.FlushAll(TestReporter.DefaultFlushTimeout);
+
             int runExitCode = ExitCodeFor(summaries);
             if (runExitCode != 0)
             {
