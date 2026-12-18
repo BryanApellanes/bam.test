@@ -89,7 +89,13 @@ public class SpecFailureFixture : SpecTestContainer
                 .When("nothing happens", () => { })
                 .Then("three equals three, and four equals three when asked", (it) =>
                 {
+                    // Every passing form records a passed assertion, so none of them fails the scenario (bam.test#23 review).
                     it(3).IsEqualTo(3);
+                    it(3).Is(3);
+                    it(null!).IsEqualTo(null!);
+                    it(true).IsTrue();
+                    it(3).Should(context => context.AssertionTarget).Return<object>();
+                    it(3).Should("not throw", () => { }).NotThrow();
                     if (Asked(ItFailMode))
                     {
                         it(4).IsEqualTo(3);

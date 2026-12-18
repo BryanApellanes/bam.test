@@ -96,31 +96,46 @@ namespace Bam.Test.Specification
             return this;
         }
 
+        /// <summary>
+        /// Records whether the target is the boolean <c>true</c>. A null or non-boolean target fails the assertion rather
+        /// than throwing (bam.test#23).
+        /// </summary>
         public ItContext IsTrue(string? message = null)
         {
-            if ((bool)AssertionTarget == true)
+            string target = Describe(AssertionTarget);
+            if (AssertionTarget is true)
             {
-                AddSuccess(message ?? $"{AssertionTarget.ToString()} was true");
+                AddSuccess(message ?? $"{target} was true");
             }
             else
             {
-                AddFailure(message ?? $"{AssertionTarget.ToString()} was not true");
+                AddFailure(message ?? $"{target} was not true");
             }
             return this;
         }
 
+        /// <summary>
+        /// Records whether the target equals <paramref name="compareTo"/>, by value, as <see cref="IsEqualTo"/> does: a
+        /// boxed <c>3</c> is <c>3</c>. Either side may be null (bam.test#23).
+        /// </summary>
         public ItContext Be(object compareTo)
         {
-            bool passed = AssertionTarget == compareTo;
-            if (passed)
+            string target = Describe(AssertionTarget);
+            string compare = Describe(compareTo);
+            if (Equals(AssertionTarget, compareTo))
             {
-                AddSuccess($"{AssertionTarget.ToString()} is {compareTo.ToString()}");
+                AddSuccess($"{target} is {compare}");
             }
             else
             {
-                AddFailure($"{AssertionTarget.ToString()} is NOT {compareTo.ToString()}");
+                AddFailure($"{target} is NOT {compare}");
             }
             return this;
+        }
+
+        private static string Describe(object? value)
+        {
+            return value?.ToString() ?? "[null]";
         }
 
 
