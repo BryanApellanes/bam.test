@@ -87,13 +87,15 @@ public class TestReporterShould : UnitTestMenuContainer
                 bool flushed = reporter.Flush(FlushTimeout);
                 string[] reported = reporter.Reported.ToArray();
                 reporter.Stop(FlushTimeout);
-                return new FlushOutcome(flushed, reported);
+                return new ThrowOutcome(flushed, reported, reporter.Failures.ToArray());
             })
         .TheTest
-        .ShouldPass<FlushOutcome>((because, outcome) =>
+        .ShouldPass<ThrowOutcome>((because, outcome) =>
         {
             because.ItsTrue("the flush finished, so the loop survived the throw", outcome.Flushed);
             because.ItsTrue($"the next message still arrived ({string.Join(", ", outcome.Reported)})", outcome.Reported.SequenceEqual(new[] { "after" }));
+            because.ItsTrue($"and the failure was handed to ReportFailed with its message and exception ({string.Join(", ", outcome.Failures)})",
+                outcome.Failures.SequenceEqual(new[] { "boom: reporter failed on purpose" }));
         })
         .SoBeHappy()
         .UnlessItFailed();
@@ -138,6 +140,13 @@ public class TestReporterShould : UnitTestMenuContainer
 
         public ConcurrentQueue<string> Reported { get; } = new ConcurrentQueue<string>();
 
+        public ConcurrentQueue<string> Failures { get; } = new ConcurrentQueue<string>();
+
+        protected override void ReportFailed(LogMessage message, Exception exception)
+        {
+            Failures.Enqueue($"{message}: {exception.Message}");
+        }
+
         protected override async Task ReportAsync(LogMessage message)
         {
             if (_delay > TimeSpan.Zero)
@@ -156,6 +165,8 @@ public class TestReporterShould : UnitTestMenuContainer
     private sealed record DeliveryOutcome(bool Flushed, int Reported, int Distinct, bool EachThreadInOrder, int Pending);
 
     private sealed record FlushOutcome(bool Flushed, string[] Reported);
+
+    private sealed record ThrowOutcome(bool Flushed, string[] Reported, string[] Failures);
 
     private sealed record StopOutcome(bool Stopped, bool IsStopped, string[] Reported, bool FlushedEverywhere);
 }

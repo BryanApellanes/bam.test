@@ -49,6 +49,9 @@ namespace Bam.Test
             // code is computed from can't drift apart for one switch.
             void Record(TestRunnerSummary summary)
             {
+                // Spec output goes through TestReporter's background loop: write what's queued before the summary, so it
+                // can't print after or between the summary lines (bam.test#24).
+                TestReporter.FlushAll(TestReporter.DefaultFlushTimeout);
                 LogSummary(logger, summary);
                 summaries.Add(summary);
                 executed = true;
@@ -78,8 +81,7 @@ namespace Bam.Test
                 Record(runner.TestSummary);
             }
 
-            // Spec output goes through TestReporter's background loop: write what's left before the process can exit
-            // (bam.test#24).
+            // And anything added since the last summary, before the process can exit.
             TestReporter.FlushAll(TestReporter.DefaultFlushTimeout);
 
             int runExitCode = ExitCodeFor(summaries);

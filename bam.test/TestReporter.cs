@@ -49,18 +49,45 @@ namespace Bam.Test
         /// <summary>The messages added but not yet reported.</summary>
         public int PendingCount => Volatile.Read(ref _pending);
 
+        /// <summary>Writes one message. Called on the reporter's loop, one message at a time, in the order they were added.</summary>
+        /// <param name="message">The message to write.</param>
         protected abstract Task ReportAsync(LogMessage message);
 
+        /// <summary>
+        /// Called when <see cref="ReportAsync"/> throws for <paramref name="message"/>. The loop carries on with the next
+        /// message. The default writes the message's raw format and the exception to standard error, since the reporter
+        /// itself just failed to write it.
+        /// </summary>
+        /// <param name="message">The message that wasn't reported.</param>
+        /// <param name="exception">What <see cref="ReportAsync"/> threw.</param>
+        protected virtual void ReportFailed(LogMessage message, Exception exception)
+        {
+            System.Console.Error.WriteLine($"{GetType().Name} failed to report a message ({message.Format}): {exception.GetType().Name}: {exception.Message}");
+        }
+
+        /// <summary>Adds a message to report.</summary>
+        /// <param name="format">A <see cref="string.Format(string, object[])"/> format.</param>
+        /// <param name="args">Its arguments.</param>
+        /// <returns>The message added.</returns>
         public virtual LogMessage AddMessage(string format, params string[] args)
         {
             return Add(new LogMessage(format, args));
         }
 
+        /// <summary>Adds a warning to report.</summary>
+        /// <param name="format">A <see cref="string.Format(string, object[])"/> format.</param>
+        /// <param name="args">Its arguments.</param>
+        /// <returns>The message added.</returns>
         public virtual LogMessage AddWarningMessage(string format, params string[] args)
         {
             return Add(new WarningMessage(format, args));
         }
 
+        /// <summary>Adds an error to report.</summary>
+        /// <param name="format">A <see cref="string.Format(string, object[])"/> format.</param>
+        /// <param name="ex">The exception behind the error.</param>
+        /// <param name="args">Its arguments.</param>
+        /// <returns>The message added.</returns>
         public virtual LogMessage AddErrorMessage(string format, Exception ex, params string[] args)
         {
             return Add(new ErrorMessage(format, ex, args));
@@ -162,9 +189,17 @@ namespace Bam.Test
             {
                 await ReportAsync(message).ConfigureAwait(false);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // A reporter that fails on one message must not stop the loop or lose the rest.
+                // A reporter that fails on one message must not stop the loop or lose the rest, but the failure is shown.
+                try
+                {
+                    ReportFailed(message, ex);
+                }
+                catch (Exception)
+                {
+                    // ReportFailed itself failed: nowhere left to say so.
+                }
             }
         }
     }
