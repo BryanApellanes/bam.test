@@ -18,6 +18,8 @@ public class SpecFailureFixture : SpecTestContainer
 {
     public const string SpecFailMode = "spec-fail";
     public const string ScenarioFailMode = "spec-scenario-fail";
+    public const string ItFailMode = "spec-it-fail";
+    public const string ItFailingScenario = "C1 fails an it assertion when asked";
     public const string FailureMessage = "deliberate spec fixture failure";
     public const string FailingScenario = "A1 fails its Then when asked";
     public const string LeftoverScenario = "A2 never runs once A1 fails";
@@ -70,6 +72,29 @@ public class SpecFailureFixture : SpecTestContainer
                 .Given("nothing", () => { })
                 .When("nothing happens", () => { })
                 .Then("it passes", (it) => { });
+        });
+    }
+
+    /// <summary>
+    /// Asserts <c>it(3).IsEqualTo(3)</c>, which holds, and under <see cref="ItFailMode"/> also <c>it(4).IsEqualTo(3)</c>,
+    /// which doesn't: an <c>it(...)</c> assertion fails the scenario without the <c>Then</c> throwing (bam.test#23).
+    /// </summary>
+    [SpecTest]
+    public void CFailsThroughAnItAssertion()
+    {
+        Feature("a spec whose it assertion fails", () =>
+        {
+            Scenario(ItFailingScenario, () => { })
+                .Given("nothing", () => { })
+                .When("nothing happens", () => { })
+                .Then("three equals three, and four equals three when asked", (it) =>
+                {
+                    it(3).IsEqualTo(3);
+                    if (Asked(ItFailMode))
+                    {
+                        it(4).IsEqualTo(3);
+                    }
+                });
         });
     }
 

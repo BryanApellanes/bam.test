@@ -87,6 +87,29 @@ public class TestExitCodeShould : UnitTestMenuContainer
     }
 
     [UnitTest]
+    public void FailASpecWhoseItAssertionFails()
+    {
+        When.A<TestSwitchExecutor>("runs a test executable whose spec test asserts it(4).IsEqualTo(3)",
+            () => new TestSwitchExecutor(),
+            (executor) => RunFixture(SpecFailureFixture.ItFailMode, "--spec"))
+        .TheTest
+        .ShouldPass<ChildRunOutcome>((because, outcome) =>
+        {
+            because.ItsTrue("the child finished in time", outcome.Finished);
+            string expected = FailedTest.SummaryPrefix + typeof(SpecFailureFixture).FullName + "." + nameof(SpecFailureFixture.CFailsThroughAnItAssertion)
+                + ": " + typeof(SpecTestFailedException).FullName + ": ";
+            List<string> failed = FailedLines(outcome.Output);
+            because.ItsTrue($"only the spec with the failed it assertion is named ({string.Join(" | ", failed)})",
+                failed.Count == 1 && failed[0].StartsWith(expected, StringComparison.Ordinal) && failed[0].Contains(SpecFailureFixture.ItFailingScenario, StringComparison.Ordinal));
+            because.ItsTrue("and the line names the expectation that didn't hold (bam.test#23)",
+                failed.Count == 1 && failed[0].Contains(nameof(SpecAssertionFailedException), StringComparison.Ordinal) && failed[0].Contains("4 did not equal 3", StringComparison.Ordinal));
+            because.ItsTrue($"the child exited {TestSwitchExecutor.FailedTestsExitCode} (was {outcome.ExitCode})", outcome.ExitCode == TestSwitchExecutor.FailedTestsExitCode);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
     public void PassSpecTestsThatDoNotFail()
     {
         When.A<TestSwitchExecutor>("runs a test executable whose spec tests pass",

@@ -133,7 +133,14 @@ namespace Bam.Test.Specification
                 try
                 {
                     reporter.AddMessage(action.Description);
+                    // it(...) assertions record a result rather than throw, so a failed one is read back here (bam.test#23).
+                    int recordedBefore = AssertionContext.Assertions.Count;
                     action.Action(o => AssertionContext.It(o));
+                    Assertion? failed = AssertionContext.Assertions.Skip(recordedBefore).FirstOrDefault(assertion => !assertion.Passed);
+                    if (failed != null)
+                    {
+                        throw new SpecAssertionFailedException(failed.FailureMessage ?? "an assertion failed", action.Description);
+                    }
                     FireEvent(AssertionPassed, new SpecTestEventArgs { ScenarioSetupContext = this, TestAction = TestAction, AssertionAction = action });
                 }
                 catch (Exception ex)

@@ -71,7 +71,7 @@ namespace Bam.Test.Specification
             }
             else
             {
-                AddFailure($"{target} was NOT a{typeof(T).Name}");
+                AddFailure($"{target} was NOT a {typeof(T).Name}");
             }
             return this;
         }
@@ -85,7 +85,7 @@ namespace Bam.Test.Specification
         {
             string target = AssertionTarget == null ? "[null]" : AssertionTarget.ToString()!;
             string compare = compareTo == null ? "[null]" : compareTo.ToString()!;
-            if (AssertionTarget!.Equals(compareTo))
+            if (Equals(AssertionTarget, compareTo))
             {
                 AddSuccess(successMessage ?? $"{target} equals {compare}");
             }
@@ -104,7 +104,7 @@ namespace Bam.Test.Specification
             }
             else
             {
-                AddFailure(message ?? $"{AssertionTarget.ToString()} was true");
+                AddFailure(message ?? $"{AssertionTarget.ToString()} was not true");
             }
             return this;
         }
