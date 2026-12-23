@@ -117,15 +117,18 @@ namespace Bam.Test
 
         /// <summary>
         /// Prints <see cref="TestStartLine"/> as each test starts and flushes it, so a crash or hang leaves the test in
-        /// flight named (bam.test#32). The logger writes asynchronously, so it's drained first, keeping the start line
-        /// after the previous test's output.
+        /// flight named (bam.test#32). It runs through <see cref="TestRunner{TTestMethod}.Announcing"/>, ahead of the
+        /// before-each setup methods. The previous test's output is written first: the logger and every
+        /// <see cref="TestReporter"/> write asynchronously, so both are drained, keeping each test's lines between its
+        /// start line and the next.
         /// </summary>
-        private static void AnnounceStarts<TTestMethod>(ITestRunner<TTestMethod> runner, ILogger logger) where TTestMethod : TestMethod
+        private static void AnnounceStarts<TTestMethod>(TestRunner<TTestMethod> runner, ILogger logger) where TTestMethod : TestMethod
         {
-            runner.TestStarting += (sender, args) =>
+            runner.Announcing = test =>
             {
                 logger.BlockUntilEventQueueIsEmpty();
-                global::System.Console.Out.WriteLine(TestStartLine.For((args as ITestEventArgs)?.Test));
+                TestReporter.FlushAll(TestReporter.DefaultFlushTimeout);
+                global::System.Console.Out.WriteLine(TestStartLine.For(test));
                 global::System.Console.Out.Flush();
             };
         }

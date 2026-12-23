@@ -35,6 +35,47 @@ public class TestExitCodeShould : UnitTestMenuContainer
     }
 
     [UnitTest]
+    public void NameTheTestBeingSetUpWhenSetupKillsTheProcess()
+    {
+        When.A<TestSwitchExecutor>("runs a test executable whose before-each setup kills the process (bam.test#33 review)",
+            () => new TestSwitchExecutor(),
+            (executor) => RunFixture(ExitCodeFixture.SetupCrashMode))
+        .TheTest
+        .ShouldPass<ChildRunOutcome>((because, outcome) =>
+        {
+            string expected = TestStartLine.Prefix + typeof(ExitCodeFixture).FullName + "." + nameof(ExitCodeFixture.FailOnlyWhenAsked);
+            List<string> lines = outcome.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+            because.ItsTrue($"the child died in setup (exit {outcome.ExitCode})", outcome.Finished && outcome.ExitCode == ExitCodeFixture.SetupCrashExitCode);
+            because.ItsTrue($"the start line names the test being set up ({expected})", lines.Contains(expected));
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void KeepEachSpecsOutputAfterItsStartLine()
+    {
+        When.A<TestSwitchExecutor>("runs the spec tests in a child and reads where each spec's start line falls (bam.test#33 review)",
+            () => new TestSwitchExecutor(),
+            (executor) => RunFixture(ExitCodeFixture.PassMode, "--spec"))
+        .TheTest
+        .ShouldPass<ChildRunOutcome>((because, outcome) =>
+        {
+            List<string> lines = outcome.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+            string prefix = TestStartLine.Prefix + typeof(SpecFailureFixture).FullName + ".";
+            int specs = typeof(SpecFailureFixture).GetMethods().Count(method => method.GetCustomAttributes(typeof(SpecTestAttribute), true).Length > 0);
+            int started = lines.IndexOf(prefix + nameof(SpecFailureFixture.BPassesOnItsOwn));
+            int next = lines.FindIndex(started + 1, line => line.StartsWith(TestStartLine.Prefix, StringComparison.Ordinal));
+            int scenario = lines.FindIndex(line => line.Contains("B1 passes", StringComparison.Ordinal));
+            because.ItsTrue($"one start line per spec in the fixture ({specs})", specs > 0 && lines.Count(line => line.StartsWith(prefix, StringComparison.Ordinal)) == specs);
+            because.ItsTrue($"a spec's reported lines come after its start line and before the next one (start {started}, scenario {scenario}, next {next})",
+                started >= 0 && scenario > started && (next < 0 || scenario < next));
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
     public void PrintTheStartLineBeforeTheTestsResult()
     {
         When.A<TestSwitchExecutor>("runs a test executable whose test fails, and reads the order of its lines",
