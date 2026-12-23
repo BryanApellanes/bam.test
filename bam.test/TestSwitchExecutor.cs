@@ -60,6 +60,7 @@ namespace Bam.Test
             if (arguments.Contains("ut"))
             {
                 var runner = new UnitTestRunner(assembly, logger);
+                AnnounceStarts(runner, logger);
                 runner.RunAllTests();
                 Record(runner.TestSummary);
             }
@@ -67,6 +68,7 @@ namespace Bam.Test
             if (arguments.Contains("spec"))
             {
                 var runner = new SpecTestRunner(assembly, logger);
+                AnnounceStarts(runner, logger);
                 runner.RunAllTests();
                 Record(runner.TestSummary);
             }
@@ -74,6 +76,7 @@ namespace Bam.Test
             if (arguments.Contains("it", out string? itGroup))
             {
                 var runner = new IntegrationTestRunner(assembly, logger);
+                AnnounceStarts(runner, logger);
                 if (!string.IsNullOrEmpty(itGroup))
                     runner.RunTestGroup(itGroup);
                 else
@@ -110,6 +113,21 @@ namespace Bam.Test
             }
 
             return 0;
+        }
+
+        /// <summary>
+        /// Prints <see cref="TestStartLine"/> as each test starts and flushes it, so a crash or hang leaves the test in
+        /// flight named (bam.test#32). The logger writes asynchronously, so it's drained first, keeping the start line
+        /// after the previous test's output.
+        /// </summary>
+        private static void AnnounceStarts<TTestMethod>(ITestRunner<TTestMethod> runner, ILogger logger) where TTestMethod : TestMethod
+        {
+            runner.TestStarting += (sender, args) =>
+            {
+                logger.BlockUntilEventQueueIsEmpty();
+                global::System.Console.Out.WriteLine(TestStartLine.For((args as ITestEventArgs)?.Test));
+                global::System.Console.Out.Flush();
+            };
         }
 
         private static void LogSummary(ILogger logger, TestRunnerSummary summary)

@@ -7,7 +7,7 @@ namespace Bam.Test
     /// Provides event data for test lifecycle events, including the test runner, test method, and assembly.
     /// </summary>
     /// <typeparam name="TTestMethod">The type of test method.</typeparam>
-    public class TestEventArgs<TTestMethod> : EventArgs where TTestMethod : TestMethod
+    public class TestEventArgs<TTestMethod> : EventArgs, ITestEventArgs where TTestMethod : TestMethod
     {
         /// <summary>
         /// Initializes a new instance of <see cref="TestEventArgs{TTestMethod}"/>.

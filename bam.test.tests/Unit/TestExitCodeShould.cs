@@ -15,6 +15,48 @@ public class TestExitCodeShould : UnitTestMenuContainer
     private static readonly TimeSpan ChildTimeout = TimeSpan.FromMinutes(2);
 
     [UnitTest]
+    public void NameTheTestInFlightWhenTheProcessDies()
+    {
+        When.A<TestSwitchExecutor>("runs a test executable whose test kills the process (bam.test#32)",
+            () => new TestSwitchExecutor(),
+            (executor) => RunFixture(ExitCodeFixture.CrashMode))
+        .TheTest
+        .ShouldPass<ChildRunOutcome>((because, outcome) =>
+        {
+            string expected = TestStartLine.Prefix + typeof(ExitCodeFixture).FullName + "." + nameof(ExitCodeFixture.FailOnlyWhenAsked);
+            List<string> lines = outcome.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+            because.ItsTrue("the child finished in time", outcome.Finished);
+            because.ItsTrue($"the child died with the fixture's code (was {outcome.ExitCode})", outcome.ExitCode == ExitCodeFixture.CrashExitCode);
+            because.ItsTrue($"the start line names the test in flight, at the start of a line ({expected})", lines.Contains(expected));
+            because.ItsTrue("and there's no summary, so the start line is the only trace", !outcome.Output.Contains("Test Summary", StringComparison.Ordinal));
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void PrintTheStartLineBeforeTheTestsResult()
+    {
+        When.A<TestSwitchExecutor>("runs a test executable whose test fails, and reads the order of its lines",
+            () => new TestSwitchExecutor(),
+            (executor) => RunFixture(ExitCodeFixture.FailMode))
+        .TheTest
+        .ShouldPass<ChildRunOutcome>((because, outcome) =>
+        {
+            string name = typeof(ExitCodeFixture).FullName + "." + nameof(ExitCodeFixture.FailOnlyWhenAsked);
+            List<string> lines = outcome.Output.Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+            int started = lines.IndexOf(TestStartLine.Prefix + name);
+            int counts = lines.FindIndex(line => line.Contains("Test Summary", StringComparison.Ordinal));
+            int failed = lines.FindIndex(line => line.StartsWith(FailedTest.SummaryPrefix + name, StringComparison.Ordinal));
+            because.ItsTrue($"the start line comes before the summary and the failure (start {started}, summary {counts}, failure {failed})", started >= 0 && started < counts && started < failed);
+            because.ItsTrue("once", lines.Count(line => line.StartsWith(TestStartLine.Prefix, StringComparison.Ordinal)) == 1);
+            because.ItsTrue("and it never looks like a line the parsers read", !TestStartLine.Prefix.StartsWith("Testing ") && !TestStartLine.Prefix.StartsWith(FailedTest.SummaryPrefix) && !TestStartLine.Prefix.Contains("Test Summary"));
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
     public void ExitNonZeroWhenATestFails()
     {
         When.A<TestSwitchExecutor>("runs a test executable whose test fails",

@@ -13,14 +13,23 @@ public class ExitCodeFixture : IntegrationTestMenuContainer
     public const string ModeVariable = "BAM_TEST_EXIT_CODE_FIXTURE";
     public const string FailMode = "fail";
     public const string PassMode = "pass";
+    public const string CrashMode = "crash";
+    public const int CrashExitCode = 37;
     public const string FailureMessage = "deliberate exit code fixture failure";
 
     [IntegrationTest]
     public void FailOnlyWhenAsked()
     {
-        if (FailMode.Equals(Environment.GetEnvironmentVariable(ModeVariable), StringComparison.Ordinal))
+        string? mode = Environment.GetEnvironmentVariable(ModeVariable);
+        if (FailMode.Equals(mode, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(FailureMessage);
+        }
+
+        // The process dies mid-test, as a crash would: no result line, no summary (bam.test#32).
+        if (CrashMode.Equals(mode, StringComparison.Ordinal))
+        {
+            Environment.Exit(CrashExitCode);
         }
     }
 }

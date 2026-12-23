@@ -60,8 +60,7 @@ namespace Bam.Test
         /// <returns>The line.</returns>
         public string SummaryLine()
         {
-            MethodInfo? method = Test?.Method;
-            string name = method is null ? "<unknown test>" : $"{method.DeclaringType?.FullName ?? "<unknown type>"}.{method.Name}";
+            string name = TestNames.Of(Test?.Method);
             string exceptionType = Exception?.GetType().FullName ?? "<no exception>";
             string message = Exception?.Message ?? string.Empty;
             string firstLine = message.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? string.Empty;
