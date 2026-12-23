@@ -250,8 +250,16 @@ namespace Bam.Test
             FireEvent(TestFinished, args);
         }
 
+        /// <summary>
+        /// Gets or sets what runs as each test starts, before every <see cref="TestStarting"/> handler, including the
+        /// before-each setup methods, so a crash or hang in setup is still attributed to the test being set up
+        /// (bam.test#33 review). <see cref="TestSwitchExecutor"/> prints <see cref="TestStartLine"/> here.
+        /// </summary>
+        public Action<TestMethod>? Announcing { get; set; }
+
         protected TestEventArgs<TTestMethod> FireTestStarting(TestMethod test)
         {
+            Announcing?.Invoke(test);
             TestEventArgs<TTestMethod> args = new TestEventArgs<TTestMethod> { Test = test, TestRunner = this, Tag = Tag, Assembly = test.Method.DeclaringType!.Assembly };
             FireEvent(TestStarting, args);
             return args;

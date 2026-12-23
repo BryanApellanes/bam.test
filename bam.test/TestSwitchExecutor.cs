@@ -60,6 +60,7 @@ namespace Bam.Test
             if (arguments.Contains("ut"))
             {
                 var runner = new UnitTestRunner(assembly, logger);
+                AnnounceStarts(runner, logger);
                 runner.RunAllTests();
                 Record(runner.TestSummary);
             }
@@ -67,6 +68,7 @@ namespace Bam.Test
             if (arguments.Contains("spec"))
             {
                 var runner = new SpecTestRunner(assembly, logger);
+                AnnounceStarts(runner, logger);
                 runner.RunAllTests();
                 Record(runner.TestSummary);
             }
@@ -74,6 +76,7 @@ namespace Bam.Test
             if (arguments.Contains("it", out string? itGroup))
             {
                 var runner = new IntegrationTestRunner(assembly, logger);
+                AnnounceStarts(runner, logger);
                 if (!string.IsNullOrEmpty(itGroup))
                     runner.RunTestGroup(itGroup);
                 else
@@ -110,6 +113,24 @@ namespace Bam.Test
             }
 
             return 0;
+        }
+
+        /// <summary>
+        /// Prints <see cref="TestStartLine"/> as each test starts and flushes it, so a crash or hang leaves the test in
+        /// flight named (bam.test#32). It runs through <see cref="TestRunner{TTestMethod}.Announcing"/>, ahead of the
+        /// before-each setup methods. The previous test's output is written first: the logger and every
+        /// <see cref="TestReporter"/> write asynchronously, so both are drained, keeping each test's lines between its
+        /// start line and the next.
+        /// </summary>
+        private static void AnnounceStarts<TTestMethod>(TestRunner<TTestMethod> runner, ILogger logger) where TTestMethod : TestMethod
+        {
+            runner.Announcing = test =>
+            {
+                logger.BlockUntilEventQueueIsEmpty();
+                TestReporter.FlushAll(TestReporter.DefaultFlushTimeout);
+                global::System.Console.Out.WriteLine(TestStartLine.For(test));
+                global::System.Console.Out.Flush();
+            };
         }
 
         private static void LogSummary(ILogger logger, TestRunnerSummary summary)
