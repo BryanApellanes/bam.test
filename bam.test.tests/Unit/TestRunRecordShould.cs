@@ -1,0 +1,84 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Bam.Test.Tests.Unit;
+
+/// <summary>
+/// Pins the <c>bam-test-run/1</c> record (bamtest#10): a new record names its schema and never holds a null list, and a
+/// record survives a JSON round trip through its init-only properties, which is how an admin page reads one back.
+/// </summary>
+[UnitTestMenu("TestRunRecordShould")]
+public class TestRunRecordShould : UnitTestMenuContainer
+{
+    [UnitTest]
+    public void NameItsSchemaAndStartWithEmptyLists()
+    {
+        When.A<TestRunRecord>("is created with no values",
+            new TestRunRecord(),
+            (record) => new DefaultsOutcome(record.Schema, record.Projects, record.Failures, record.Coverage, (record with { Repo = "BryanApellanes/bam.test" }).Schema))
+        .TheTest
+        .ShouldPass<DefaultsOutcome>((because, _, outcome) =>
+        {
+            because.ItsTrue("the schema is bam-test-run/1", outcome.Schema == "bam-test-run/1");
+            because.ItsTrue("the schema is the SchemaName constant", outcome.Schema == TestRunRecord.SchemaName);
+            because.ItsTrue("Projects is empty, not null", outcome.Projects is not null && outcome.Projects.Count == 0);
+            because.ItsTrue("Failures is empty, not null", outcome.Failures is not null && outcome.Failures.Count == 0);
+            because.ItsTrue("Coverage is empty, not null", outcome.Coverage is not null && outcome.Coverage.Count == 0);
+            because.ItsTrue("a copy made with 'with' keeps the schema", outcome.SchemaAfterWith == TestRunRecord.SchemaName);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void SurviveAJsonRoundTrip()
+    {
+        TestRunRecord written = new TestRunRecord
+        {
+            Repo = "BryanApellanes/bamtk",
+            Commit = "9170b0e6f7a1c2d3e4f5a6b7c8d9e0f1a2b3c4d5",
+            FrameworkCommit = null,
+            Kind = TestRunKind.Integration,
+            CompletedAt = new DateTimeOffset(2026, 12, 23, 23, 30, 0, TimeSpan.Zero),
+            Projects = new[]
+            {
+                new TestProjectRun { Name = "bam.data.tests", Passed = 40, Failed = 1, Skipped = 2, ExitCode = 1, DurationMilliseconds = 1234 },
+                new TestProjectRun { Name = "bam.base.tests", Passed = 0, Failed = 0, ExitCode = 134, Explanation = "exit code 134; no Test Summary line" },
+            },
+            Failures = new[]
+            {
+                new TestRunFailure { Project = "bam.data.tests", Test = "QueryFilterShould.IncludeBothBounds", Message = "System.Exception: 9 is NOT 10" },
+            },
+            Coverage = new[] { "coverage/bam.data.tests.cobertura.xml" },
+        };
+
+        When.A<TestRunRecord>("is written to JSON and read back",
+            written,
+            (record) =>
+            {
+                JsonSerializerOptions options = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
+                string json = JsonSerializer.Serialize(record, options);
+                TestRunRecord read = JsonSerializer.Deserialize<TestRunRecord>(json, options)!;
+                return new RoundTripOutcome(json, read);
+            })
+        .TheTest
+        .ShouldPass<RoundTripOutcome>((because, _, outcome) =>
+        {
+            TestRunRecord read = outcome.Read;
+            because.ItsTrue("the schema comes back", read.Schema == TestRunRecord.SchemaName);
+            because.ItsTrue("repo, commit and a null framework commit come back", read.Repo == written.Repo && read.Commit == written.Commit && read.FrameworkCommit is null);
+            because.ItsTrue("the run kind comes back, written as its name", read.Kind == TestRunKind.Integration && outcome.Json.Contains("\"Integration\""));
+            because.ItsTrue("the completion time comes back", read.CompletedAt == written.CompletedAt);
+            because.ItsTrue("each project comes back equal, in order", read.Projects.SequenceEqual(written.Projects));
+            because.ItsTrue("a project's explanation comes back", read.Projects[1].Explanation == "exit code 134; no Test Summary line");
+            because.ItsTrue("the failing test and its message come back", read.Failures.SequenceEqual(written.Failures));
+            because.ItsTrue("the coverage files come back", read.Coverage.SequenceEqual(written.Coverage));
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    private sealed record DefaultsOutcome(string Schema, IReadOnlyList<TestProjectRun> Projects, IReadOnlyList<TestRunFailure> Failures, IReadOnlyList<string> Coverage, string SchemaAfterWith);
+
+    private sealed record RoundTripOutcome(string Json, TestRunRecord Read);
+}

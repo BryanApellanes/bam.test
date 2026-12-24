@@ -1,0 +1,43 @@
+namespace Bam.Test;
+
+/// <summary>
+/// One test project's part of a <see cref="TestRunRecord"/>.
+/// </summary>
+public sealed record TestProjectRun
+{
+    /// <summary>
+    /// The test project's name (its project file name without the extension).
+    /// </summary>
+    public string Name { get; init; } = string.Empty;
+
+    /// <summary>
+    /// How many tests passed.
+    /// </summary>
+    public int Passed { get; init; }
+
+    /// <summary>
+    /// How many tests failed.
+    /// </summary>
+    public int Failed { get; init; }
+
+    /// <summary>
+    /// How many tests were skipped.
+    /// </summary>
+    public int Skipped { get; init; }
+
+    /// <summary>
+    /// The test process's exit code. Non-zero with no failed tests means the process itself failed (a crash, a hang, a
+    /// build error), and <see cref="Explanation"/> says why.
+    /// </summary>
+    public int ExitCode { get; init; }
+
+    /// <summary>
+    /// How long the project's tests took, in milliseconds.
+    /// </summary>
+    public long DurationMilliseconds { get; init; }
+
+    /// <summary>
+    /// Why the project failed when its failed count doesn't say (bamtest#13), or null.
+    /// </summary>
+    public string? Explanation { get; init; }
+}
