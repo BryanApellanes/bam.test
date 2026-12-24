@@ -38,7 +38,8 @@ public sealed record TestProjectRun
     public int ExitCode { get; init; }
 
     /// <summary>
-    /// How long the project's tests took, in milliseconds.
+    /// How long the project's test process ran, in milliseconds. That's the whole process: for a project run bamtest uses
+    /// <c>dotnet run</c>, so it includes the build.
     /// </summary>
     public long DurationMilliseconds { get; init; }
 

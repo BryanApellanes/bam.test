@@ -41,11 +41,13 @@ public class TestRunRecordShould : UnitTestMenuContainer
             Projects = new[]
             {
                 new TestProjectRun { Name = "bam.data.tests", Kind = TestRunKind.Integration, Passed = 40, Failed = 1, Skipped = 2, ExitCode = 1, DurationMilliseconds = 1234 },
+                new TestProjectRun { Name = "bam.data.tests", Kind = TestRunKind.Unit, Passed = 12, Failed = 1, ExitCode = 1, DurationMilliseconds = 400 },
                 new TestProjectRun { Name = "bam.base.tests", Kind = TestRunKind.Unit, Passed = 0, Failed = 0, ExitCode = 134, Explanation = "exit code 134; no Test Summary line" },
             },
             Failures = new[]
             {
-                new TestRunFailure { Project = "bam.data.tests", Test = "QueryFilterShould.IncludeBothBounds", Message = "System.Exception: 9 is NOT 10" },
+                new TestRunFailure { Project = "bam.data.tests", Kind = TestRunKind.Integration, Test = "Bam.Data.Tests.QueryFilterShould.IncludeBothBounds", Message = "System.Exception: 9 is NOT 10" },
+                new TestRunFailure { Project = "bam.data.tests", Kind = TestRunKind.Unit, Test = "Bam.Data.Tests.DaoShould.Save", Message = "System.Exception: not saved" },
             },
             Coverage = new[] { "coverage/bam.data.tests.cobertura.xml" },
         };
@@ -57,7 +59,7 @@ public class TestRunRecordShould : UnitTestMenuContainer
                 string json = JsonSerializer.Serialize(record);
                 TestRunRecord read = JsonSerializer.Deserialize<TestRunRecord>(json)!;
                 TestProjectRun noKind = JsonSerializer.Deserialize<TestProjectRun>("{\"Name\":\"x\"}")!;
-                return new RoundTripOutcome(json, read, noKind.Kind);
+                return new RoundTripOutcome(json, read, noKind.Kind, Refused("{}"), Refused("{\"schema\":\"bam-test-run/2\",\"failures\":[{\"test\":\"x\"}]}"));
             })
         .TheTest
         .ShouldPass<RoundTripOutcome>((because, _, outcome) =>
@@ -70,7 +72,11 @@ public class TestRunRecordShould : UnitTestMenuContainer
             because.ItsTrue("a project missing its kind reads back as Unknown, not Unit", outcome.MissingKind == TestRunKind.Unknown);
             because.ItsTrue("the completion time comes back with its offset", read.CompletedAt == written.CompletedAt && read.CompletedAt.Offset == TimeSpan.FromHours(-6) && outcome.Json.Contains("2026-12-23T17:30:00-06:00"));
             because.ItsTrue("each project comes back equal, in order", read.Projects.SequenceEqual(written.Projects));
-            because.ItsTrue("a project's explanation comes back", read.Projects[1].Explanation == "exit code 134; no Test Summary line");
+            because.ItsTrue("a project's explanation comes back", read.Projects[2].Explanation == "exit code 134; no Test Summary line");
+            because.ItsTrue("each failure matches exactly one project entry by project and kind, with one project under two kinds",
+                read.Failures.All(f => read.Projects.Count(p => p.Name == f.Project && p.Kind == f.Kind) == 1));
+            because.ItsTrue("an object with no Schema field is refused, not read as an empty passing run", outcome.EmptyObjectRefused);
+            because.ItsTrue("a record whose fields are cased differently (no Schema) is refused", outcome.CamelCaseRefused);
             because.ItsTrue("the failing test and its message come back", read.Failures.SequenceEqual(written.Failures));
             because.ItsTrue("the coverage files come back", read.Coverage.SequenceEqual(written.Coverage));
         })
@@ -80,5 +86,18 @@ public class TestRunRecordShould : UnitTestMenuContainer
 
     private sealed record DefaultsOutcome(string Schema, IReadOnlyList<TestProjectRun> Projects, IReadOnlyList<TestRunFailure> Failures, IReadOnlyList<string> Coverage, string SchemaAfterWith);
 
-    private sealed record RoundTripOutcome(string Json, TestRunRecord Read, TestRunKind MissingKind);
+    private static bool Refused(string json)
+    {
+        try
+        {
+            JsonSerializer.Deserialize<TestRunRecord>(json);
+            return false;
+        }
+        catch (JsonException)
+        {
+            return true;
+        }
+    }
+
+    private sealed record RoundTripOutcome(string Json, TestRunRecord Read, TestRunKind MissingKind, bool EmptyObjectRefused, bool CamelCaseRefused);
 }

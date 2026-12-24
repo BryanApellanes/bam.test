@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Bam.Test;
 
 /// <summary>
@@ -14,8 +16,12 @@ public sealed record TestRunRecord
     public const string SchemaName = "bam-test-run/1";
 
     /// <summary>
-    /// The record's schema, <see cref="SchemaName"/> unless it was read from a record of another version.
+    /// The record's schema. A record built in code gets <see cref="SchemaName"/>. Reading JSON requires the field to be
+    /// present (<see cref="JsonRequiredAttribute"/>), so a reader's <c>Schema == SchemaName</c> check is true only for a
+    /// record that actually named <c>bam-test-run/1</c>: an object without it, such as <c>{}</c> or a record with
+    /// differently cased property names, is refused rather than read as an empty, passing run.
     /// </summary>
+    [JsonRequired]
     public string Schema { get; init; } = SchemaName;
 
     /// <summary>
@@ -44,7 +50,8 @@ public sealed record TestRunRecord
     public IReadOnlyList<TestProjectRun> Projects { get; init; } = Array.Empty<TestProjectRun>();
 
     /// <summary>
-    /// Each failing test, across every project, in the order they were reported.
+    /// Each failing test, across every project, in the order they were reported. Each one names its project entry by
+    /// <see cref="TestRunFailure.Project"/> and <see cref="TestRunFailure.Kind"/>.
     /// </summary>
     public IReadOnlyList<TestRunFailure> Failures { get; init; } = Array.Empty<TestRunFailure>();
 
