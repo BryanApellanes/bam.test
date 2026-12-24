@@ -11,6 +11,12 @@ public sealed record TestProjectRun
     public string Name { get; init; } = string.Empty;
 
     /// <summary>
+    /// Which kind of tests this project ran. One bamtest run can run several kinds (<c>--ut</c>, <c>--spec</c>,
+    /// <c>--it</c>), each project once per kind, so the kind is recorded per project rather than per run.
+    /// </summary>
+    public TestRunKind Kind { get; init; }
+
+    /// <summary>
     /// How many tests passed.
     /// </summary>
     public int Passed { get; init; }

@@ -34,11 +34,6 @@ public sealed record TestRunRecord
     public string? FrameworkCommit { get; init; }
 
     /// <summary>
-    /// Whether this run ran unit or integration tests. One bamtest run runs one kind.
-    /// </summary>
-    public TestRunKind Kind { get; init; }
-
-    /// <summary>
     /// When the run finished.
     /// </summary>
     public DateTimeOffset CompletedAt { get; init; }

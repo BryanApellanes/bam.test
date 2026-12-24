@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Bam.Test.Tests.Unit;
 
@@ -38,12 +37,11 @@ public class TestRunRecordShould : UnitTestMenuContainer
             Repo = "BryanApellanes/bamtk",
             Commit = "9170b0e6f7a1c2d3e4f5a6b7c8d9e0f1a2b3c4d5",
             FrameworkCommit = null,
-            Kind = TestRunKind.Integration,
-            CompletedAt = new DateTimeOffset(2026, 12, 23, 23, 30, 0, TimeSpan.Zero),
+            CompletedAt = new DateTimeOffset(2026, 12, 23, 17, 30, 0, TimeSpan.FromHours(-6)),
             Projects = new[]
             {
-                new TestProjectRun { Name = "bam.data.tests", Passed = 40, Failed = 1, Skipped = 2, ExitCode = 1, DurationMilliseconds = 1234 },
-                new TestProjectRun { Name = "bam.base.tests", Passed = 0, Failed = 0, ExitCode = 134, Explanation = "exit code 134; no Test Summary line" },
+                new TestProjectRun { Name = "bam.data.tests", Kind = TestRunKind.Integration, Passed = 40, Failed = 1, Skipped = 2, ExitCode = 1, DurationMilliseconds = 1234 },
+                new TestProjectRun { Name = "bam.base.tests", Kind = TestRunKind.Unit, Passed = 0, Failed = 0, ExitCode = 134, Explanation = "exit code 134; no Test Summary line" },
             },
             Failures = new[]
             {
@@ -56,10 +54,10 @@ public class TestRunRecordShould : UnitTestMenuContainer
             written,
             (record) =>
             {
-                JsonSerializerOptions options = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
-                string json = JsonSerializer.Serialize(record, options);
-                TestRunRecord read = JsonSerializer.Deserialize<TestRunRecord>(json, options)!;
-                return new RoundTripOutcome(json, read);
+                string json = JsonSerializer.Serialize(record);
+                TestRunRecord read = JsonSerializer.Deserialize<TestRunRecord>(json)!;
+                TestProjectRun noKind = JsonSerializer.Deserialize<TestProjectRun>("{\"Name\":\"x\"}")!;
+                return new RoundTripOutcome(json, read, noKind.Kind);
             })
         .TheTest
         .ShouldPass<RoundTripOutcome>((because, _, outcome) =>
@@ -67,8 +65,10 @@ public class TestRunRecordShould : UnitTestMenuContainer
             TestRunRecord read = outcome.Read;
             because.ItsTrue("the schema comes back", read.Schema == TestRunRecord.SchemaName);
             because.ItsTrue("repo, commit and a null framework commit come back", read.Repo == written.Repo && read.Commit == written.Commit && read.FrameworkCommit is null);
-            because.ItsTrue("the run kind comes back, written as its name", read.Kind == TestRunKind.Integration && outcome.Json.Contains("\"Integration\""));
-            because.ItsTrue("the completion time comes back", read.CompletedAt == written.CompletedAt);
+            because.ItsTrue("each project's kind is written as its name with default options", outcome.Json.Contains("\"Kind\":\"Integration\"") && outcome.Json.Contains("\"Kind\":\"Unit\""));
+            because.ItsTrue("each project's kind comes back", read.Projects[0].Kind == TestRunKind.Integration && read.Projects[1].Kind == TestRunKind.Unit);
+            because.ItsTrue("a project missing its kind reads back as Unknown, not Unit", outcome.MissingKind == TestRunKind.Unknown);
+            because.ItsTrue("the completion time comes back with its offset", read.CompletedAt == written.CompletedAt && read.CompletedAt.Offset == TimeSpan.FromHours(-6) && outcome.Json.Contains("2026-12-23T17:30:00-06:00"));
             because.ItsTrue("each project comes back equal, in order", read.Projects.SequenceEqual(written.Projects));
             because.ItsTrue("a project's explanation comes back", read.Projects[1].Explanation == "exit code 134; no Test Summary line");
             because.ItsTrue("the failing test and its message come back", read.Failures.SequenceEqual(written.Failures));
@@ -80,5 +80,5 @@ public class TestRunRecordShould : UnitTestMenuContainer
 
     private sealed record DefaultsOutcome(string Schema, IReadOnlyList<TestProjectRun> Projects, IReadOnlyList<TestRunFailure> Failures, IReadOnlyList<string> Coverage, string SchemaAfterWith);
 
-    private sealed record RoundTripOutcome(string Json, TestRunRecord Read);
+    private sealed record RoundTripOutcome(string Json, TestRunRecord Read, TestRunKind MissingKind);
 }
