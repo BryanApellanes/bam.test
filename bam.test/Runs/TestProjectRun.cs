@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Bam.Test;
 
 /// <summary>
@@ -47,4 +49,21 @@ public sealed record TestProjectRun
     /// Why the project failed when its failed count doesn't say (bamtest#13), or null.
     /// </summary>
     public string? Explanation { get; init; }
+
+    /// <summary>
+    /// Whether the project passed, as bamtest judged it: it exited 0, no test failed, and its "Test Summary" line was seen
+    /// (bam.test#36). A project that exited 0 without a summary has <see cref="ExitCode"/> 0 and <see cref="Failed"/> 0 but
+    /// didn't pass, so read this, or <see cref="Passes"/>, rather than judging by the counts. Null in a record written before
+    /// the field existed; the schema is still <c>bam-test-run/1</c>.
+    /// </summary>
+    public bool? Succeeded { get; init; }
+
+    /// <summary>
+    /// Whether the project passed: <see cref="Succeeded"/> when the record has it. For an older record without it, the
+    /// project failed when <see cref="ExitCode"/> isn't 0, <see cref="Failed"/> is above 0, or <see cref="Explanation"/> is
+    /// set (bamtest sets it only for a failure its counts don't explain, such as a missing summary), and passed otherwise.
+    /// Not written to JSON.
+    /// </summary>
+    [JsonIgnore]
+    public bool Passes => Succeeded ?? (ExitCode == 0 && Failed == 0 && Explanation is null);
 }
