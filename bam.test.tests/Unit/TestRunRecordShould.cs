@@ -105,7 +105,8 @@ public class TestRunRecordShould : UnitTestMenuContainer
                     Read(json),
                     Read("{\"Name\":\"g\",\"ExitCode\":1,\"Failed\":0,\"Succeeded\":true}"),
                     Read("{\"Name\":\"h\",\"ExitCode\":0,\"Failed\":3,\"Succeeded\":true}"),
-                    JsonSerializer.Serialize(new TestProjectRun { Name = "i", ExitCode = 0 }));
+                    JsonSerializer.Serialize(new TestProjectRun { Name = "i", ExitCode = 0 }),
+                    Read("{\"Name\":\"j\",\"ExitCode\":0,\"Failed\":0,\"Succeeded\":true,\"Explanation\":\"no Test Summary line\"}"));
             })
         .TheTest
         .ShouldPass<PassOutcome>((because, _, outcome) =>
@@ -120,13 +121,14 @@ public class TestRunRecordShould : UnitTestMenuContainer
             because.ItsTrue("Succeeded comes back", outcome.RoundTripped.Succeeded == false && !outcome.RoundTripped.Passes);
             because.ItsTrue("Succeeded true with a non-zero exit fails: a record that contradicts itself fails closed", !outcome.SaysPassedButExited.Passes);
             because.ItsTrue("Succeeded true with failed tests fails", !outcome.SaysPassedButFailed.Passes);
+            because.ItsTrue("Succeeded true with an explanation of a failure fails", !outcome.SaysPassedButExplained.Passes);
             because.ItsTrue($"a null Succeeded isn't written, so a writer that doesn't set it writes what it did before ({outcome.NullJson})", !outcome.NullJson.Contains("Succeeded"));
         })
         .SoBeHappy()
         .UnlessItFailed();
     }
 
-    private sealed record PassOutcome(TestProjectRun OldNoSummary, TestProjectRun OldClean, TestProjectRun OldExitCode, TestProjectRun OldFailures, TestProjectRun SaysFailed, TestProjectRun SaysPassed, string Json, TestProjectRun RoundTripped, TestProjectRun SaysPassedButExited, TestProjectRun SaysPassedButFailed, string NullJson);
+    private sealed record PassOutcome(TestProjectRun OldNoSummary, TestProjectRun OldClean, TestProjectRun OldExitCode, TestProjectRun OldFailures, TestProjectRun SaysFailed, TestProjectRun SaysPassed, string Json, TestProjectRun RoundTripped, TestProjectRun SaysPassedButExited, TestProjectRun SaysPassedButFailed, string NullJson, TestProjectRun SaysPassedButExplained);
 
     private sealed record DefaultsOutcome(string Schema, IReadOnlyList<TestProjectRun> Projects, IReadOnlyList<TestRunFailure> Failures, IReadOnlyList<string> Coverage, string SchemaAfterWith);
 

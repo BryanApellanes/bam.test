@@ -61,12 +61,12 @@ public sealed record TestProjectRun
     public bool? Succeeded { get; init; }
 
     /// <summary>
-    /// Whether the project passed. It never passes when <see cref="ExitCode"/> isn't 0 or <see cref="Failed"/> is above 0,
-    /// whatever <see cref="Succeeded"/> says: a record that contradicts itself reads as a failure. Otherwise it's
-    /// <see cref="Succeeded"/> when the record has it, and for an older record without it, passed unless
+    /// Whether the project passed. It never passes when <see cref="ExitCode"/> isn't 0, <see cref="Failed"/> is above 0, or
     /// <see cref="Explanation"/> is set (bamtest sets it only for a failure its counts don't explain, such as a missing
-    /// summary). Not written to JSON.
+    /// summary), whatever <see cref="Succeeded"/> says: a record that contradicts itself reads as a failure. Otherwise it
+    /// passes unless <see cref="Succeeded"/> is false, so an older record without the field passes on its counts. Not
+    /// written to JSON.
     /// </summary>
     [JsonIgnore]
-    public bool Passes => ExitCode == 0 && Failed == 0 && (Succeeded ?? Explanation is null);
+    public bool Passes => ExitCode == 0 && Failed == 0 && Explanation is null && Succeeded != false;
 }
