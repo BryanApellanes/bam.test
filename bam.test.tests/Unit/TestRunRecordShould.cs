@@ -84,6 +84,52 @@ public class TestRunRecordShould : UnitTestMenuContainer
         .UnlessItFailed();
     }
 
+    [UnitTest]
+    public void TellPassFromFailForEveryProject()
+    {
+        When.A<TestRunRecord>("holds projects that passed, failed, and exited 0 without a summary, written before and after Succeeded (bam.test#36)",
+            new TestRunRecord(),
+            (_) =>
+            {
+                TestProjectRun Read(string json) => JsonSerializer.Deserialize<TestProjectRun>(json)!;
+                TestProjectRun written = new TestProjectRun { Name = "bam.base.tests", ExitCode = 0, Failed = 0, Succeeded = false, Explanation = "no Test Summary line" };
+                string json = JsonSerializer.Serialize(written);
+                return new PassOutcome(
+                    Read("{\"Name\":\"a\",\"ExitCode\":0,\"Failed\":0,\"Explanation\":\"no Test Summary line; exit code 0\"}"),
+                    Read("{\"Name\":\"b\",\"ExitCode\":0,\"Failed\":0,\"Passed\":3}"),
+                    Read("{\"Name\":\"c\",\"ExitCode\":1,\"Failed\":0,\"Passed\":3}"),
+                    Read("{\"Name\":\"d\",\"ExitCode\":0,\"Failed\":2}"),
+                    Read("{\"Name\":\"e\",\"ExitCode\":0,\"Failed\":0,\"Succeeded\":false}"),
+                    Read("{\"Name\":\"f\",\"ExitCode\":0,\"Failed\":0,\"Succeeded\":true}"),
+                    json,
+                    Read(json),
+                    Read("{\"Name\":\"g\",\"ExitCode\":1,\"Failed\":0,\"Succeeded\":true}"),
+                    Read("{\"Name\":\"h\",\"ExitCode\":0,\"Failed\":3,\"Succeeded\":true}"),
+                    JsonSerializer.Serialize(new TestProjectRun { Name = "i", ExitCode = 0 }),
+                    Read("{\"Name\":\"j\",\"ExitCode\":0,\"Failed\":0,\"Succeeded\":true,\"Explanation\":\"no Test Summary line\"}"));
+            })
+        .TheTest
+        .ShouldPass<PassOutcome>((because, _, outcome) =>
+        {
+            because.ItsTrue("an older record's project that exited 0 without a summary fails", outcome.OldNoSummary.Succeeded is null && !outcome.OldNoSummary.Passes);
+            because.ItsTrue("an older record's clean project passes", outcome.OldClean.Succeeded is null && outcome.OldClean.Passes);
+            because.ItsTrue("an older record's non-zero exit fails", !outcome.OldExitCode.Passes);
+            because.ItsTrue("an older record's failed tests fail", !outcome.OldFailures.Passes);
+            because.ItsTrue("Succeeded false wins over clean counts", !outcome.SaysFailed.Passes);
+            because.ItsTrue("Succeeded true passes", outcome.SaysPassed.Passes);
+            because.ItsTrue($"Succeeded is written and Passes isn't ({outcome.Json})", outcome.Json.Contains("\"Succeeded\":false") && !outcome.Json.Contains("Passes"));
+            because.ItsTrue("Succeeded comes back", outcome.RoundTripped.Succeeded == false && !outcome.RoundTripped.Passes);
+            because.ItsTrue("Succeeded true with a non-zero exit fails: a record that contradicts itself fails closed", !outcome.SaysPassedButExited.Passes);
+            because.ItsTrue("Succeeded true with failed tests fails", !outcome.SaysPassedButFailed.Passes);
+            because.ItsTrue("Succeeded true with an explanation of a failure fails", !outcome.SaysPassedButExplained.Passes);
+            because.ItsTrue($"a null Succeeded isn't written, so a writer that doesn't set it writes what it did before ({outcome.NullJson})", !outcome.NullJson.Contains("Succeeded"));
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    private sealed record PassOutcome(TestProjectRun OldNoSummary, TestProjectRun OldClean, TestProjectRun OldExitCode, TestProjectRun OldFailures, TestProjectRun SaysFailed, TestProjectRun SaysPassed, string Json, TestProjectRun RoundTripped, TestProjectRun SaysPassedButExited, TestProjectRun SaysPassedButFailed, string NullJson, TestProjectRun SaysPassedButExplained);
+
     private sealed record DefaultsOutcome(string Schema, IReadOnlyList<TestProjectRun> Projects, IReadOnlyList<TestRunFailure> Failures, IReadOnlyList<string> Coverage, string SchemaAfterWith);
 
     private static bool Refused(string json)
